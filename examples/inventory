@@ -1,0 +1,21 @@
+# inventory - the hosts of the rehearsals (netboot -i, or /etc/netboot/inventory)
+#
+# One host a line: NAME OS DISK [ERASE [UPDATE]]
+#   NAME   the host's name in /etc/dhcpd.conf; dhcptool export netboot gives
+#          its MAC address, and its boot file says BIOS or UEFI
+#   OS     openbsd, ubuntu, oel9, alpine, freebsd, proxmox or openwrt
+#   DISK   the disk the installer erases, as that OS names it: sd0 or wd0
+#          for OpenBSD; sda, vda or nvme0n1 for the others
+#   ERASE  how a Linux install erases DISK before it starts (erase.sh):
+#          quick  zero the first 16 MiB of each partition, and the first
+#                 and last 16 MiB of the disk (the default)
+#          full   zero the whole disk
+#          OpenBSD hosts do not use it.
+#   UPDATE yes: the install updates the packages at its end, as
+#          "netboot add -U yes" (Ubuntu: all updates, not only the
+#          security fixes); no, the default: it does not
+#
+# A host needs a line here or a record (netboot add) before "netboot install
+# NAME". Any other host that netboots boots its disk.
+#
+# NAME		OS	DISK	ERASE

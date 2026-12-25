@@ -1,0 +1,80 @@
+# freebsd/hosts/@MAC_HYPHEN@.installerconfig - the FreeBSD install on @NAME@
+# (@MAC@). netboot install wrote it. The install image's
+# /etc/installerconfig fetches it and runs "bsdinstall script" with it,
+# which runs this first part with set -e: a step that fails stops the
+# install.
+#
+# DHCP wrote resolv.conf, which bsdinstall script took away: put it back
+cp /tmp/netboot.resolv.conf /tmp/bsdinstall_etc/resolv.conf 2>/dev/null || true
+# Before bsdinstall partitions the disk: erase it (erase-freebsd.sh). It
+# writes the disk's name into /tmp/netboot-disk.
+fetch -q -T 30 -o /tmp/erase.sh "http://@SERVER@/hosts/@MAC_HYPHEN@.erase.sh"
+sh /tmp/erase.sh
+export nonInteractive=YES
+# The dist sets from this server; bsdinstall checks each against the
+# MANIFEST of the install image
+DISTRIBUTIONS="kernel.txz base.txz"
+export BSDINSTALL_DISTSITE=http://@SERVER@/freebsd/@FREEBSD_VERSION@/dists
+# ZFS on the whole disk, for BIOS and UEFI, with 2 GB of swap (D12)
+export ZFSBOOT_DISKS=$(cat /tmp/netboot-disk)
+export ZFSBOOT_PARTITION_SCHEME=GPT
+export ZFSBOOT_BOOT_TYPE=BIOS+UEFI
+export ZFSBOOT_SWAP_SIZE=2g
+#!/bin/sh
+# In the new system: bsdinstall runs this part in it (chroot)
+set -e
+sysrc hostname=@NAME@.@DOMAIN@ ifconfig_DEFAULT=DHCP sshd_enable=YES
+tzsetup @TIMEZONE@
+[ "@KEYMAP@" = us ] || sysrc keymap=@KEYMAP@.kbd
+# The language of each login (the default class)
+sed -i '' 's/:lang=C.UTF-8:/:lang=@LOCALE@:/' /etc/login.conf
+cap_mkdb /etc/login.conf
+
+# The user, in wheel, with the key and the password (its hash) or none.
+# root is locked: after bsdinstall script it has an empty password.
+pw usermod root -h -
+pw useradd -n @USER@ -m -G wheel -s /bin/sh -h -
+if [ -n '@PASSWORD@' ]; then
+	echo '@PASSWORD@' | pw usermod -n @USER@ -H 0
+else
+	# No password: no password login
+	printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' \
+	    >> /etc/ssh/sshd_config
+fi
+h=$(pw usershow -n @USER@ | cut -d: -f9)
+mkdir -p -m 700 "$h/.ssh"
+echo '@KEY@' > "$h/.ssh/authorized_keys"
+chmod 600 "$h/.ssh/authorized_keys"
+chown -R @USER@:@USER@ "$h/.ssh"
+
+# doas from FreeBSD's package mirror (D11): the install fails without it.
+# The package proxy (the server's Squid), if the host has one.
+if [ -n '@PROXY@' ]; then
+	export HTTP_PROXY=@PROXY@ HTTPS_PROXY=@PROXY@
+	mkdir -p /usr/local/etc
+	printf 'PKG_ENV {\n  HTTP_PROXY: "%s"\n  HTTPS_PROXY: "%s"\n}\n' \
+	    '@PROXY@' '@PROXY@' > /usr/local/etc/pkg.conf
+fi
+env ASSUME_ALWAYS_YES=yes pkg bootstrap -y
+env ASSUME_ALWAYS_YES=yes pkg install -y doas
+echo 'permit nopass @USER@' > /usr/local/etc/doas.conf
+# Updates (netboot add -U yes): the base system (freebsd-update: the new
+# kernel runs from the first boot), then the packages. In an "if": a
+# failed update does not fail the install (set -e); the server is told.
+r=""
+if [ '@UPDATE@' = yes ]; then
+	if { env PAGER=cat freebsd-update --not-running-from-cron fetch install &&
+	    env ASSUME_ALWAYS_YES=yes pkg upgrade -y; } \
+	    > /var/log/netboot-update.log 2>&1; then
+		r=updated
+	else
+		r=update-failed
+	fi
+fi
+unset HTTP_PROXY HTTPS_PROXY
+# How the update went, to this server (not through the proxy)
+[ -z "$r" ] || fetch -q -T 10 -o /dev/null "http://@SERVER@/$r?@NAME@" || true
+
+# The last step: tell this server that the install has finished (netboot
+# watch and hosts). It never fails the install, and waits 10 s at most.
+fetch -q -T 10 -o /dev/null "http://@SERVER@/done?@NAME@" || true

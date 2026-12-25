@@ -1,0 +1,94 @@
+#!/bin/sh
+# Proxmox VE first-boot script for @NAME@ (@MAC@), written by netboot
+# install. The installer fetches it after the answer file; the new system
+# runs it once, as root, at its first boot when the network is up
+# (proxmox-first-boot.service). It never stops at a failed step: the server
+# hears "done" at the end in any case. Its output: /root/netboot-firstboot.log.
+exec >> /root/netboot-firstboot.log 2>&1
+echo "netboot first boot: $(date)"
+
+# The user (D23): the key, the same password as root, sudo with no
+# password (as the other OSes), and the web page's Administrator role.
+# The sudo group is in Debian's base; the sudo package comes later.
+useradd -m -s /bin/bash -G sudo '@USER@'
+if [ -n '@PASSWORD@' ]; then
+	usermod -p '@PASSWORD@' '@USER@'
+fi
+install -d -m 700 -o '@USER@' -g '@USER@' '/home/@USER@/.ssh'
+printf '%s\n' '@KEY@' > '/home/@USER@/.ssh/authorized_keys'
+chown '@USER@:@USER@' '/home/@USER@/.ssh/authorized_keys'
+chmod 600 '/home/@USER@/.ssh/authorized_keys'
+mkdir -p /etc/sudoers.d
+echo '@USER@ ALL=(ALL) NOPASSWD: ALL' > '/etc/sudoers.d/@USER@'
+chmod 440 '/etc/sudoers.d/@USER@'
+# Proxmox starts this script beside pve-cluster, and pveum needs its file
+# system, /etc/pve: before that, "pve cluster filesystem not online", and
+# no user (3.6.0's rehearsal). Wait for it, 2 minutes at most.
+i=0
+until systemctl -q is-active pve-cluster && [ -d /etc/pve/priv ]; do
+	i=$((i + 1))
+	if [ $i -gt 60 ]; then
+		echo "netboot: /etc/pve is not online after 2 minutes: no user for the web page"
+		break
+	fi
+	sleep 2
+done
+pveum user add '@USER@@pam'
+pveum acl modify / --users '@USER@@pam' --roles Administrator
+
+# SSH (D30): root by key only; password login only if there is a
+# password. Debian's sshd_config reads this folder first: its first
+# value of each wins.
+mkdir -p /etc/ssh/sshd_config.d
+{
+	echo '# written by netboot'
+	echo 'PermitRootLogin prohibit-password'
+	[ -n '@PASSWORD@' ] || echo 'PasswordAuthentication no'
+} > /etc/ssh/sshd_config.d/netboot.conf
+systemctl reload ssh
+
+# The repositories (D26): the enterprise ones off, no-subscription on
+for f in /etc/apt/sources.list.d/pve-enterprise.sources \
+    /etc/apt/sources.list.d/ceph.sources; do
+	[ -f "$f" ] || continue
+	if grep -q '^Enabled:' "$f"; then
+		sed -i 's/^Enabled:.*/Enabled: no/' "$f"
+	else
+		echo 'Enabled: no' >> "$f"
+	fi
+done
+cat > /etc/apt/sources.list.d/proxmox.sources <<'EOF'
+Types: deb
+URIs: http://download.proxmox.com/debian/pve
+Suites: trixie
+Components: pve-no-subscription
+Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+EOF
+# The package proxy (the server's Squid), if the host has one
+if [ -n '@PROXY@' ]; then
+	echo 'Acquire::http::Proxy "@PROXY@";' > /etc/apt/apt.conf.d/80netboot-proxy
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get -q update
+apt-get -q -y install sudo
+# Updates (netboot add -U yes): all the packages. A failed update does not
+# stop the script: the server hears updated or update-failed.
+r=""
+if [ '@UPDATE@' = yes ]; then
+	if apt-get -q -y -o Dpkg::Options::=--force-confdef \
+	    -o Dpkg::Options::=--force-confold dist-upgrade; then
+		r=updated
+	else
+		r=update-failed
+	fi
+fi
+
+# This script has the password's hash in it (D31): its copy goes
+rm -f /var/lib/proxmox-first-boot/proxmox-first-boot
+
+# The last step: tell the server (netboot watch and hosts). 10 s at most.
+[ -z "$r" ] ||
+    curl -fsS -m 10 --noproxy '*' -o /dev/null "http://@SERVER@/$r?@NAME@" || true
+curl -fsS -m 10 --noproxy '*' -o /dev/null 'http://@SERVER@/done?@NAME@' || true
+echo "netboot first boot: done $(date)"

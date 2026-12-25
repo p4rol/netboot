@@ -1,0 +1,13 @@
+
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	list ipaddr '127.0.0.1/8'
+
+# netboot: @NAME@ is a client of the LAN's DHCP server (dhcpd on this server
+# gives it its fixed address), on its own port: the first boot
+# (uci-defaults/99-netboot) puts the port with MAC @MAC@ here. No wan, no
+# ULA prefix: the router's settings are yours, after the install.
+config interface 'lan'
+	option device 'eth0'
+	option proto 'dhcp'

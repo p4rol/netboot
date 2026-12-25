@@ -1,0 +1,7 @@
+@BOOT_CONF_CONSOLE@echo
+echo Unattended @OS_TITLE@ install on @NAME@
+echo Erasing disk @DISK@ in @ARM_SECONDS@ seconds
+echo To cancel type boot hd0a:/bsd now
+echo and then run netboot cancel @NAME@
+set timeout @ARM_SECONDS@
+set image @OBSD_RD@

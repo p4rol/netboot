@@ -1,0 +1,13 @@
+# The Ubuntu @UBUNTU_VERSION@ live server installer. It loads the whole ISO
+# into memory (url=). os-args has autoinstall and the seed's URL; it is
+# empty for an install by hand (install -i).
+set dir ${base}/ubuntu/@UBUNTU_VERSION@
+# With too little RAM, the kernel stops cloud-init: the installer gets no
+# answers and asks for the language. install works out @UBUNTU_RAM@ from
+# the ISO's size (ubuntu_ram in os/ubuntu.sh): 12 GB for 26.04.1, 16 GB
+# for 24.04.5. Our iPXE has no ${memsize} (no memory map settings in its
+# build), so the script cannot show the host's own RAM.
+echo Ubuntu holds its whole ISO in memory: this host needs @UBUNTU_RAM@ GB of RAM or more.
+kernel ${dir}/casper/vmlinuz initrd=initrd ip=dhcp url=${dir}/@UBUNTU_ISO@ @CONSOLE_LINUX@ ${os-args} ---
+initrd --name initrd ${dir}/casper/initrd
+boot

@@ -1,0 +1,45 @@
+#!/bin/sh
+# proxmox-answer: the answer file for Proxmox VE's installer (netboot
+# 3.6.0). slowcgi runs it as www in its chroot,
+# ROOT/serve/cgi, which holds only this script, sh, dd, cat and the answer
+# files of the hosts that wait to install (proxmox/hosts/MAC.toml). The
+# installer POSTs JSON with the MAC of each port; the first MAC that has a
+# file gets it. httpd refuses a body over 64 KB before this runs.
+dir=${0%/*}/proxmox/hosts
+max=65536
+hex='[0-9a-f][0-9a-f]'
+mac_pat="$hex:$hex:$hex:$hex:$hex:$hex"
+
+if [ "$REQUEST_METHOD" != POST ]; then
+	print -n "Status: 405 Method Not Allowed\r\nAllow: POST\r\n"
+	print -n "Content-Type: text/plain\r\n\r\nPOST only\n"
+	exit 0
+fi
+
+len=${CONTENT_LENGTH:-0}
+case $len in '' | *[!0-9]*) len=0 ;; esac
+[ "$len" -le "$max" ] || len=$max
+# The MACs come in upper case
+typeset -l rest
+# No /dev in the chroot: a redirect to /dev/null fails, and the shell
+# skips the command. dd prints its counts on stderr, which is closed.
+rest=$(dd bs=1 count="$len" 2>&-)
+
+while :; do
+	pre=${rest%%$mac_pat*}
+	[ "$pre" != "$rest" ] || break
+	rest=${rest#"$pre"}
+	mac=${rest%"${rest#?????????????????}"}
+	rest=${rest#?????????????????}
+	OLDIFS=$IFS IFS=:
+	set -- $mac
+	IFS=$OLDIFS
+	name=$1-$2-$3-$4-$5-$6
+	if [ -f "$dir/$name.toml" ]; then
+		print -n "Status: 200 OK\r\nContent-Type: application/toml\r\n\r\n"
+		cat "$dir/$name.toml"
+		exit 0
+	fi
+done
+print -n "Status: 404 Not Found\r\nContent-Type: text/plain\r\n\r\n"
+print "no answer for this host"

@@ -1,0 +1,95 @@
+#!/bin/sh
+# install.site from netboot's site set: OpenBSD's installer runs it as
+# root in the new system. The site set is the same for every host, so it
+# finds the host's own values in the new system.
+#
+# The user: the one the installer made (install.conf), the first with uid
+# 1000. It uses doas without a password, like sudo on the other OSes.
+u=$(awk -F: '$3 == 1000 { print $1; exit }' /etc/passwd)
+# The package proxy: with an "HTTP proxy URL" answer, the installer gets
+# the sets through it and writes it to rc.firsttime for the first boot.
+p=$(sed -n "s/^export 'http_proxy=\(.*\)'\$/\1/p; s/^export http_proxy=\(.*\)\$/\1/p" \
+    /etc/rc.firsttime 2>/dev/null | sed -n 1p)
+if [ -n "$p" ]; then
+	# doas keeps it for pkg_add and syspatch: doas leaves out the
+	# user's environment
+	echo "permit nopass setenv { http_proxy=$p } $u" > /etc/doas.conf
+else
+	echo "permit nopass $u" > /etc/doas.conf
+fi
+chmod 0600 /etc/doas.conf
+# With one interface on DHCP the installer does not ask for the domain: it
+# takes the lease's (pilot, 2026-12-01: there was none yet, and the host
+# was NAME.my.domain). The system reads /etc/myname at boot.
+h=$(sed -n '1s/\..*//p' /etc/myname)
+[ -n "$h" ] && echo "$h.@DOMAIN@" > /etc/myname
+# The installer saved its set server, this server, as installurl. It has no
+# packages or patches, so pkg_add and syspatch failed (A7, 2026-12-01).
+# With the proxy, the mirror's HTTP address, which Squid can cache.
+i=@OPENBSD_INSTALLURL@
+[ -n "$p" ] && i=http://${i#https://}
+echo "$i" > /etc/installurl
+# This host's name: the site set is the same for every host
+n=$(sed -n '1s/\..*//; 1p' /etc/myname)
+# Updates (netboot add -U yes, 3.5.0): when the server has this host's
+# hosts/NAME.update. syspatch takes the running kernel's name for the
+# kernel objects that it patches and for its relink: here the installer's
+# kernel (RAMDISK_CD), so it would patch GENERIC's objects only, and its
+# relink fails (spike U0). So a copy of it runs, with the name of the
+# kernel that the installer installed (bsd.mp as /bsd leaves /bsd.sp),
+# twice (the second takes what the first left); then the kernel is
+# relinked here, as reorder_kernel does: the first boot runs the patched
+# kernel. A failed update does not fail the install: the server is told, and
+# the log stays in /var/log/netboot-update.log.
+if (unset http_proxy; ftp -MV -w 10 -o /dev/null "http://@SERVER@/hosts/$n.update") \
+    > /dev/null 2>&1; then
+	r=update-failed
+	(
+		set -e
+		# The host's proxy, or none
+		if [ -n "$p" ]; then
+			export http_proxy=$p
+		else
+			unset http_proxy
+		fi
+		k=GENERIC
+		[ ! -f /bsd.sp ] || k=GENERIC.MP
+		d=/usr/share/relink/kernel
+		if [ -f $d.tgz ]; then
+			rm -rf $d/$k
+			tar -C $d -xzf $d.tgz $k
+			rm -f $d.tgz
+		fi
+		[ -f $d/$k/Makefile ]
+		for t in 1 2; do
+			sed "s/_kernel=\$(sysctl -n kern.osversion)/_kernel=$k/" \
+			    /usr/sbin/syspatch > /tmp/netboot-syspatch
+			grep -q "_kernel=$k\$" /tmp/netboot-syspatch
+			# Its own relink fails here: it comes below
+			ksh /tmp/netboot-syspatch || true
+		done
+		rm -f /tmp/netboot-syspatch
+		# The folder of that failed relink
+		o=$(sysctl -n kern.osversion)
+		o=${o%%#*}
+		[ -z "$o" ] || [ "$o" = "$k" ] || rm -rf "$d/$o"
+		c=$(syspatch -c)
+		[ -z "$c" ]
+		sha256 -C /var/db/kernel.SHA256 /bsd
+		cd $d/$k
+		make newbsd
+		make reconfig
+		make newinstall
+	) > /var/log/netboot-update.log 2>&1
+	# Not "( ... ) && r=updated": there the shell ignores set -e in the
+	# ( ), and a failed step went on
+	[ $? != 0 ] || r=updated
+	(unset http_proxy; ftp -MV -w 10 -o /dev/null "http://@SERVER@/$r?$n") \
+	    > /dev/null 2>&1 || true
+fi
+# The last step: tell the server that the install has finished (netboot watch
+# and hosts). It never fails the install, goes past the proxy, and waits
+# 10 s at most to connect.
+(unset http_proxy; ftp -MV -w 10 -o /dev/null "http://@SERVER@/done?$n") \
+    > /dev/null 2>&1 || true
+rm -f /install.site

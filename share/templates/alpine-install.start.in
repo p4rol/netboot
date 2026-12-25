@@ -1,0 +1,95 @@
+#!/bin/sh
+# Unattended Alpine install for @NAME@ (@MAC@), written by netboot arm.
+# OpenRC's local service runs it once, from the apkovl, in the live system.
+exec >/dev/console 2>&1
+repo=$(sed -n 's/.*alpine_repo=\([^ ]*\).*/\1/p' /proc/cmdline)
+sed "s|^APKREPOSOPTS=.*|APKREPOSOPTS=\"$repo\"|" /etc/netboot/answers \
+    > /tmp/answers
+setup-alpine -e -f /tmp/answers || exit 1
+# Lock root: the user uses doas without a password.
+passwd -l root
+# The user's password: a hash from "netboot add", or none. setup-user
+# locks a user without a password ("!"), and Alpine's sshd, without PAM,
+# then refuses even the key. "*" has no password either, but is not
+# locked: the second installed rehearsal refused the key so.
+pw='@PASSWORD@'
+if [ -n "$pw" ]; then
+	printf '%s:%s\n' @USER@ "$pw" | chpasswd -e || exit 1
+else
+	sed -i 's/^@USER@:![^:]*:/@USER@:*:/' /etc/shadow
+fi
+# doas keeps the package proxy (the server's Squid), if the host has one, for
+# apk: doas leaves out the user's environment.
+proxy='@PROXY@'
+if [ -n "$proxy" ]; then
+	echo "permit nopass setenv { http_proxy=$proxy https_proxy=$proxy } @USER@" \
+	    > /etc/doas.d/netboot.conf
+else
+	echo 'permit nopass @USER@' > /etc/doas.d/netboot.conf
+fi
+# setup-disk copies only what lbu saves, /etc: the user's key is in
+# /home. Without this, the first installed rehearsal refused the key.
+lbu include /home/@USER@
+rm /etc/local.d/netboot-install.start
+# setup-disk installs from the Alpine folder that netboot serves, and copies
+# that repository to the disk. It has only the packages of the install: no community and no
+# updates (A7, 2026-12-01). So the installed system's first boot changes to
+# Alpine's mirror, once: setup-disk copies this script too. With the proxy
+# it is the mirror's HTTP address, which Squid can cache.
+cat > /etc/local.d/netboot-repos.start <<'REPOS'
+#!/bin/sh
+printf '%s\n' @ALPINE_REPO_MIRROR@/main @ALPINE_REPO_MIRROR@/community > /etc/apk/repositories
+rm -f /etc/local.d/netboot-repos.start
+REPOS
+chmod 755 /etc/local.d/netboot-repos.start
+# Erase the disk (erase.sh) before setup-disk partitions it: leftovers of
+# older installs broke the other installers (2026-12-01). If the erase
+# fails, the install stops. erase.sh writes the disk it erased (@DISK@, or
+# with "auto" the first internal disk) to /tmp/netboot-disk.
+wget -q -O /tmp/erase.sh http://@SERVER@/hosts/@MAC_HYPHEN@.erase.sh || exit 1
+sh /tmp/erase.sh || exit 1
+disk=$(cat /tmp/netboot-disk) || exit 1
+ERASE_DISKS=/dev/$disk setup-disk -m sys /dev/$disk || exit 1
+# Updates (netboot add -U yes): apk in a chroot of the new system, from
+# Alpine's mirror (netboot-repos.start would set it at the first boot).
+# setup-disk's "sys" layout: the root is the third partition; /boot (BIOS)
+# or the EFI partition (UEFI) is in the new system's fstab. A failed
+# update does not fail the install: the server is told.
+if [ "@UPDATE@" = yes ]; then
+	r=update-failed
+	case $disk in
+	nvme* | mmcblk*) root=/dev/${disk}p3 ;;
+	*) root=/dev/${disk}3 ;;
+	esac
+	(
+		set -e
+		mount "$root" /mnt
+		awk '$2 == "/boot" || $2 == "/boot/efi" { print $1, $2, $3 }' \
+		    /mnt/etc/fstab > /tmp/netboot-fstab
+		while read -r dev dir type; do
+			case $dev in
+			UUID=* | LABEL=*) dev=$(findfs "$dev") ;;
+			esac
+			mount -t "$type" "$dev" "/mnt$dir"
+		done < /tmp/netboot-fstab
+		mount --bind /dev /mnt/dev
+		mount -t proc proc /mnt/proc
+		mount --bind /sys /mnt/sys
+		printf '%s\n' @ALPINE_REPO_MIRROR@/main @ALPINE_REPO_MIRROR@/community \
+		    > /mnt/etc/apk/repositories
+		chroot /mnt env http_proxy='@PROXY@' https_proxy='@PROXY@' \
+		    sh -c 'apk update && apk upgrade'
+	) > /tmp/netboot-update.log 2>&1
+	# Not "( ... ) && r=updated": there the shell ignores set -e in the
+	# ( ), and a failed step went on
+	[ $? != 0 ] || r=updated
+	cp /tmp/netboot-update.log /mnt/var/log/netboot-update.log 2>/dev/null
+	for m in /mnt/sys /mnt/proc /mnt/dev /mnt/boot/efi /mnt/boot /mnt; do
+		mountpoint -q "$m" && umount "$m"
+	done
+	wget -q -T 10 -O /dev/null "http://@SERVER@/$r?@NAME@" || true
+fi
+# The last step: tell the server that the install has finished (netboot watch
+# and hosts). It never fails the install, and waits 10 s at most.
+wget -q -T 10 -O /dev/null "http://@SERVER@/done?@NAME@" || true
+reboot

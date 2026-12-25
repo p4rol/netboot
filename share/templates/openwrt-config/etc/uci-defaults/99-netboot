@@ -1,0 +1,27 @@
+#!/bin/sh
+# netboot: the second guard. OpenWrt's own first-boot scripts (those
+# before this one) may change what /sysupgrade.tgz restored: set it again.
+# It also puts the port with the host's MAC on lan, and root's password.
+# OpenWrt runs it once, before dnsmasq, network and odhcpd start, and
+# removes it.
+mac=@MAC@
+dev=
+for d in /sys/class/net/*; do
+	[ "$(cat "$d/address" 2>/dev/null)" = "$mac" ] || continue
+	dev=${d##*/}
+	break
+done
+[ -n "$dev" ] && uci set network.lan.device="$dev"
+uci set network.lan.proto=dhcp
+uci -q delete network.wan
+uci -q delete network.wan6
+uci -q delete network.globals.ula_prefix
+uci set dhcp.lan.ignore=1
+uci set dhcp.lan.dhcpv4=disabled
+uci set dhcp.lan.dhcpv6=disabled
+uci set dhcp.lan.ra=disabled
+uci set dropbear.main.PasswordAuth=off
+uci set dropbear.main.RootPasswordAuth=off
+uci commit
+sed -i 's|^root:[^:]*:|root:@OPENWRT_ROOT_HASH@:|' /etc/shadow
+exit 0

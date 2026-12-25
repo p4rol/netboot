@@ -1,0 +1,9 @@
+#!ipxe
+# boot.ipxe - the first script iPXE fetches (a @ENV@ folder).
+# A host that waits to install has hosts/MAC.ipxe, which starts its
+# installer. Every other host, and a host that cancels at the warning,
+# comes back here and exits: embed.ipxe then boots the local disk.
+
+set base http://${next-server}
+chain --autofree ${base}/hosts/${netX/mac:hexhyp}.ipxe ||
+exit

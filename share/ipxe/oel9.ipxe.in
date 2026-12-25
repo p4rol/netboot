@@ -1,0 +1,6 @@
+# The Oracle Linux @OEL_VERSION@ installer, with the DVD's packages from this
+# server. os-args has inst.ks; it is empty for an install by hand.
+set dir ${base}/oel9/@OEL_VERSION@
+kernel ${dir}/images/pxeboot/vmlinuz initrd=initrd.img ip=dhcp inst.repo=${dir} inst.text @CONSOLE_LINUX@ ${os-args}
+initrd --name initrd.img ${dir}/images/pxeboot/initrd.img
+boot

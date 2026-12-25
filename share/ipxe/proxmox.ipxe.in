@@ -1,0 +1,14 @@
+# The Proxmox VE @PROXMOX_VERSION@ installer: the vendor's kernel and initrd,
+# and this server's copy of the ISO as a second initrd (proxmox.iso), which
+# the initrd's init mounts. That ISO names this server's answer script.
+# os-args has proxmox-start-auto-installer; it is empty for an install by
+# hand (install -i).
+set dir ${base}/proxmox/@PROXMOX_VERSION@
+# Spike P0, 2026-12-08: less RAM fails 2 to 3 s after the kernel starts
+# ("Initramfs unpacking failed").
+echo Proxmox VE loads its whole ISO into memory: this host needs 6 GB RAM
+echo with BIOS, 8 GB with UEFI.
+kernel ${dir}/vmlinuz ramdisk_size=16777216 rw quiet initrd=initrd.img splash=silent @CONSOLE_LINUX@ ${os-args}
+initrd ${dir}/initrd.img
+initrd ${base}/proxmox/iso/@PROXMOX_VERSION@.iso proxmox.iso
+boot

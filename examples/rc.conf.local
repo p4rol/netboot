@@ -1,0 +1,11 @@
+# rc.conf.local - the services that netboot needs (or run these rcctl
+# commands: rcctl enable tftpd httpd slowcgi, then rcctl set ... flags)
+#
+# tftpd: -i, an armed OpenBSD host gets its own tftp/ADDRESS/etc/boot.conf;
+# -v, each request goes to /var/log/daemon (netboot watch reads it);
+# -l, the LAN address only (NB_SERVER_PRODUCTION).
+tftpd_flags="-4 -i -v -l 192.168.10.1 /var/netboot/serve/tftp"
+httpd_flags=
+# slowcgi runs netboot's answer script for Proxmox VE in its own chroot,
+# serve/cgi; its socket is in httpd's chroot, serve/www
+slowcgi_flags="-p /var/netboot/serve/cgi -s /var/netboot/serve/www/run/slowcgi.sock"

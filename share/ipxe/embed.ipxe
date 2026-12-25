@@ -1,0 +1,32 @@
+#!ipxe
+# Built into undionly.kpxe and snponly.efi (make ... EMBED=embed.ipxe).
+# iPXE ignores the DHCP filename and fetches boot.ipxe from the boot
+# server. With no address in it, the same binary works in production
+# (next-server 192.168.10.1) and in a rehearsal (10.0.2.2).
+# If anything fails, the client boots from its local disk.
+
+set tries:int32 0
+:dhcp
+dhcp && goto fetch ||
+inc tries
+iseq ${tries} 3 && goto failed ||
+sleep 2
+goto dhcp
+
+:fetch
+chain --autofree http://${next-server}/boot.ipxe || goto failed
+# The menu's "Boot from the local disk" returns here: go on to the disk.
+# (Without this goto, the first rehearsal ran on into :failed.)
+goto local
+
+:failed
+echo Netboot from ${next-server} failed: booting from the local disk.
+sleep 10
+
+:local
+# A BIOS tries its next boot device when iPXE ends. UEFI firmware shows
+# its boot menu when a boot program ends with success, and tries the next
+# device only after a failure: the first UEFI rehearsal stopped at OVMF's
+# menu so. Hence exit 1 on UEFI.
+iseq ${platform} efi && exit 1 ||
+exit

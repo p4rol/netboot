@@ -1,0 +1,54 @@
+#cloud-config
+# Ubuntu autoinstall for @NAME@ (@MAC@), written by netboot arm.
+autoinstall:
+  version: 1
+  locale: @LOCALE@
+  keyboard:
+    layout: @KEYMAP@
+  timezone: @TIMEZONE@
+  refresh-installer:
+    update: false
+  # ubuntu-server-minimal (minimized) or ubuntu-server (the standard one)
+  source:
+    id: @UBUNTU_SOURCE@
+@UBUNTU_PROXY_LINE@
+  # Before the installer probes the disks: erase the disk (erase.sh).
+  # Leftovers of older installs broke it: the probe activated an old LVM,
+  # and curtin stopped with "Storage not clear" (pilot, 2026-11-30). Arming
+  # the host already means erasing it. If the erase fails, the install
+  # stops. erase.sh writes the disk it erased (@DISK@, or with "auto" the
+  # first internal disk) to /tmp/netboot-disk; the second command puts it
+  # in /autoinstall.yaml, which the installer reads again after these. It
+  # is quoted for YAML ('' is one '): its "path: " would start a mapping.
+  early-commands:
+    - sh -c 'curl -fsS -o /tmp/erase.sh http://@SERVER@/hosts/@MAC_HYPHEN@.erase.sh || wget -q -O /tmp/erase.sh http://@SERVER@/hosts/@MAC_HYPHEN@.erase.sh; sh /tmp/erase.sh'
+    - 'sh -c ''sed -i "s|path: /dev/@DISK@|path: /dev/$(cat /tmp/netboot-disk)|" /autoinstall.yaml'''
+  apt:
+    geoip: false
+    fallback: offline-install
+  # The updates that the install takes from Ubuntu's archive: security
+  # (the installer's default), or all (netboot add -U yes)
+  updates: @UBUNTU_UPDATES@
+  storage:
+    layout:
+      name: lvm
+      match:
+        path: /dev/@DISK@
+  ssh:
+    install-server: true
+    allow-pw: false
+  # The last step: tell the server that the install has finished (netboot watch
+  # and hosts). It never fails the install, and waits 10 s at most.
+  late-commands:
+    - sh -c 'curl -fsS -m 10 --noproxy "*" -o /dev/null "http://@SERVER@/done?@NAME@" || true'
+  user-data:
+    hostname: @NAME@
+    disable_root: true
+    users:
+      - name: @USER@
+        groups: [sudo]
+        shell: /bin/bash
+@UBUNTU_PASSWORD_LINES@
+        sudo: "ALL=(ALL) NOPASSWD:ALL"
+        ssh_authorized_keys:
+          - @KEY@

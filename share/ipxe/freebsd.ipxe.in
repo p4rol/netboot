@@ -1,0 +1,5 @@
+# FreeBSD @FREEBSD_VERSION@: netboot's install image, which iPXE offers to
+# the firmware as a disk and reads over HTTP. FreeBSD's loader boots it as
+# a CD; its /etc/installerconfig fetches the host's answer file, or, with
+# none (install by hand), starts the usual installer.
+sanboot --no-describe ${base}/freebsd/@FREEBSD_VERSION@/install.iso

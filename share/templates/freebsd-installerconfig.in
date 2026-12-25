@@ -1,0 +1,38 @@
+# /etc/installerconfig - in netboot's FreeBSD install image. netboot fetch
+# adds this file to the vendor's bootonly ISO. FreeBSD's installer finds it
+# at its start and runs "bsdinstall script" with it: this first part,
+# with set -e and an error trap.
+#
+# It starts DHCP on each port in turn, and asks the boot server for the
+# answer file of that port's MAC, freebsd/hosts/MAC.installerconfig. The
+# boot server is the lease's next-server, else the DHCP server: the image
+# is the same for each folder, the rehearsal one too. With an answer file,
+# it installs from it. With none, the usual installer asks its questions
+# (netboot install -i).
+trap - EXIT
+set +e
+for i in $(ifconfig -l); do
+	case $i in lo* | pflog* | enc* | pfsync*) continue ;; esac
+	mac=$(ifconfig $i ether 2>/dev/null |
+	    awk '$1 == "ether" { gsub(":", "-", $2); print $2 }')
+	[ -n "$mac" ] || continue
+	ifconfig $i up
+	echo "netboot: DHCP on $i ($mac)"
+	dhclient $i > /dev/null 2>&1 || continue
+	l=/var/db/dhclient.leases.$i
+	server=$(awk '$1 == "next-server" { s = $2 }
+	    END { sub(";", "", s); print s }' $l 2>/dev/null)
+	[ -n "$server" ] || server=$(awk '$2 == "dhcp-server-identifier" { s = $3 }
+	    END { sub(";", "", s); print s }' $l 2>/dev/null)
+	[ -n "$server" ] || continue
+	if fetch -q -T 10 -o /tmp/netboot.installerconfig \
+	    "http://$server/freebsd/hosts/$mac.installerconfig"; then
+		# bsdinstall script empties /tmp/bsdinstall_etc, where DHCP
+		# wrote resolv.conf: the answer file puts it back
+		cp /tmp/bsdinstall_etc/resolv.conf /tmp/netboot.resolv.conf
+		echo "netboot: installing from the answer file for $mac, from $server"
+		exec bsdinstall script /tmp/netboot.installerconfig
+	fi
+done
+echo "netboot: no answer file for this host: the installer asks its questions"
+exec bsdinstall

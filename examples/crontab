@@ -1,0 +1,7 @@
+# root's crontab (crontab -e as root): the lines that netboot needs
+#
+# reap ends a host's wait to install once its install has started
+* * * * * /usr/local/sbin/netboot reap
+# Each Monday at 04:00, netboot looks for newer OS versions, for its home
+# screen; what it says goes nowhere, as the home screen shows it
+0 4 * * 1 /usr/local/sbin/netboot update > /dev/null 2>&1

@@ -1,0 +1,4 @@
+# Text files have LF line ends; the iPXE boot files are binary, kept as built
+* text=auto eol=lf
+*.kpxe binary
+*.efi binary

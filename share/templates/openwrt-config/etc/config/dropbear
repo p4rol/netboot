@@ -1,0 +1,8 @@
+
+# netboot: SSH takes the key only (/etc/dropbear/authorized_keys), no
+# password.
+config dropbear 'main'
+	option enable		'1'
+	option PasswordAuth	'off'
+	option RootPasswordAuth	'off'
+	option Port		'22'

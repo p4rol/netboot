@@ -1,0 +1,14 @@
+# OpenWrt @OPENWRT_VERSION@ from its disk image on this server. OpenWrt has
+# no installer: Alpine Linux @ALPINE_VERSION@'s netboot kernel carries it.
+# os-args has the apkovl, whose start script erases the disk, writes the
+# image to it, puts the host's settings on its first partition, and
+# reboots. For an install by hand it is empty: log in to Alpine as root,
+# then write the image yourself, as the lines below say.
+# BOOTIF: the port that netbooted (Alpine's initramfs takes eth0 without it).
+set dir ${base}/alpine/@ALPINE_VERSION@
+set image ${base}/openwrt/@OPENWRT_VERSION@/@OPENWRT_IMAGE@
+isset ${os-args} || echo By hand: log in to Alpine as root, then write ${image} to the disk (gunzip it).
+isset ${os-args} || prompt --timeout 60000 Press any key to start Alpine. ||
+kernel ${dir}/netboot/vmlinuz-lts initrd=initramfs-lts ip=dhcp BOOTIF=01-${netX/mac:hexhyp} modules=loop,squashfs modloop=${dir}/netboot/modloop-lts alpine_repo=${dir}/apks @CONSOLE_LINUX@ ${os-args}
+initrd --name initramfs-lts ${dir}/netboot/initramfs-lts
+boot

@@ -1,0 +1,69 @@
+#!/bin/sh
+# Unattended OpenWrt @OPENWRT_VERSION@ install for @NAME@ (@MAC@), written by
+# netboot install. OpenWrt has no installer: Alpine's live system carries
+# it. OpenRC's local service runs this once, from the apkovl.
+exec >/dev/console 2>&1
+srv=@SERVER@
+disk=
+say() { echo "netboot openwrt: $*"; }
+# A failed install leaves no OpenWrt that can start on the disk: the
+# vendor's defaults have a DHCP server and RA. So the first MiB goes.
+fail() {
+	say "$*"
+	if [ -n "$disk" ]; then
+		dd if=/dev/zero of="/dev/$disk" bs=1048576 count=1 conv=fsync 2>/dev/null
+		say "zeroed the start of /dev/$disk"
+	fi
+	say "stopped: OpenWrt is not installed"
+	exit 1
+}
+# Erase the disk (erase.sh): it writes the disk it erased (@DISK@, or with
+# "auto" the first internal disk) to /tmp/netboot-disk.
+wget -q -O /tmp/erase.sh "http://$srv/hosts/@MAC_HYPHEN@.erase.sh" ||
+    fail "cannot fetch erase.sh"
+sh /tmp/erase.sh || fail "the erase failed"
+disk=$(cat /tmp/netboot-disk) || fail "no disk name from erase.sh"
+say "writing @OPENWRT_IMAGE@ to /dev/$disk"
+wget -q -O - "http://$srv/openwrt/@OPENWRT_VERSION@/@OPENWRT_IMAGE@" |
+    gunzip -c | dd of="/dev/$disk" bs=1048576 conv=fsync 2>/dev/null
+sync
+# What is on the disk now, not in the cache: the SHA256 of the image
+# unpacked (os add and fetch took it from the signed image)
+echo 3 > /proc/sys/vm/drop_caches
+got=$(head -c @OPENWRT_RAW_SIZE@ "/dev/$disk" | sha256sum | cut -d ' ' -f 1)
+[ "$got" = @OPENWRT_RAW_SHA256@ ] || fail "/dev/$disk is not the image (SHA256 $got)"
+say "written and checked"
+blockdev --rereadpt "/dev/$disk" || fail "cannot read the new partition table"
+mdev -s
+case $disk in
+nvme* | mmcblk*) p1=/dev/${disk}p1 ;;
+*) p1=/dev/${disk}1 ;;
+esac
+i=0
+while [ ! -b "$p1" ] && [ $i -lt 10 ]; do
+	sleep 1
+	i=$((i + 1))
+done
+[ -b "$p1" ] || fail "no $p1"
+modprobe ext4 2>/dev/null
+modprobe vfat 2>/dev/null
+mkdir -p /mnt/p1
+mount "$p1" /mnt/p1 || fail "cannot mount $p1"
+# OpenWrt's first boot restores this before any service starts
+# (79_move_config, 80_mount_root); its uci-defaults script is the second
+# guard (22.4). The restore keeps each file's owner,
+# which is the user who made the archive (a rehearsal folder is made
+# without root), and dropbear takes root's key file only from root: so
+# root owns all of it.
+mkdir -p /tmp/cfg && tar -xzf /etc/netboot/sysupgrade.tgz -C /tmp/cfg &&
+    chown -R 0:0 /tmp/cfg && (cd /tmp/cfg && tar -czf /tmp/sysupgrade.tgz etc) ||
+    { umount /mnt/p1; fail "cannot give the settings to root"; }
+cp /tmp/sysupgrade.tgz /mnt/p1/sysupgrade.tgz ||
+    { umount /mnt/p1; fail "cannot copy the settings to $p1"; }
+umount /mnt/p1 || fail "cannot unmount $p1"
+sync
+# Tell the server that the image is on the disk (netboot watch), then start
+# OpenWrt, which calls home itself. Neither ever fails the install.
+wget -q -T 10 -O /dev/null "http://$srv/written?@NAME@" || true
+say "starting OpenWrt"
+reboot

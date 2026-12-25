@@ -1,0 +1,18 @@
+System hostname = @NAME@
+DNS domain name = @DOMAIN@
+Password for root account = *************
+Start sshd(8) by default = yes
+Setup a user = @USER@
+Full name for user @USER@ = @USER@
+Password for user @USER@ = @OBSD_USER_PASSWORD@
+Public ssh key for user @USER@ = @KEY@
+Allow root ssh login = no
+What timezone are you in = @TIMEZONE@
+@OBSD_DISK_LINE@
+Location of sets = http
+HTTP proxy URL = @OBSD_PROXY@
+HTTP Server = @SERVER@
+Server directory = pub/OpenBSD/@OPENBSD_VERSION@/@OPENBSD_ARCH@
+Set name(s) = -game* -x* +site*
+Checksum test for @SITE_SET@ failed. Continue anyway = yes
+Unverified sets: @SITE_SET@. Continue without verification = yes

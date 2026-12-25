@@ -1,0 +1,8 @@
+# Put your custom commands here that should be executed once
+# the system init finished. By default this file does nothing.
+
+# netboot: the call home of the install, once (netboot-done.sh removes
+# itself)
+[ -x /etc/netboot-done.sh ] && /etc/netboot-done.sh &
+
+exit 0

@@ -1,0 +1,87 @@
+# Oracle Linux kickstart for @NAME@ (@MAC@), written by netboot arm.
+# The packages come from inst.repo on the kernel command line.
+text
+reboot
+lang @LOCALE@
+keyboard --vckeymap=@KEYMAP@
+timezone @TIMEZONE@ --utc
+network --bootproto=dhcp --hostname=@NAME@ --activate
+rootpw --lock
+user --name=@USER@ --groups=wheel @KS_USER_PASSWORD@
+sshkey --username=@USER@ "@KEY@"
+# The disk: written by %pre, from the disk that erase.sh erased (@DISK@,
+# or with "auto" the first internal disk)
+%include /tmp/netboot-disk.ks
+autopart --type=lvm
+firstboot --disable
+selinux --enforcing
+
+%pre --erroronfail
+# Before the installer partitions the disk: erase it (erase.sh). Leftovers
+# of older installs broke it twice (Oracle Linux over Alpine over Oracle
+# Linux, 2026-12-01): udev switched on an old volume group at a new
+# partition, and an old XFS journal was in the new root volume. If the
+# erase fails, the install stops.
+curl -fsS -o /tmp/erase.sh http://@SERVER@/hosts/@MAC_HYPHEN@.erase.sh || exit 1
+sh /tmp/erase.sh || exit 1
+d=$(cat /tmp/netboot-disk) || exit 1
+printf 'ignoredisk --only-use=%s\nclearpart --all --initlabel --drives=%s\nbootloader --boot-drive=%s\n' \
+    "$d" "$d" "$d" > /tmp/netboot-disk.ks
+# A quick erase leaves old data deeper in: nothing is switched on by itself
+# here, and the installer switches on what it needs. Only the installer's
+# lvm.conf changes, not the new system's.
+awk '{ print } /^activation \{/ { print "\tauto_activation_volume_list = []" }' \
+    /etc/lvm/lvm.conf > /tmp/lvm.conf && cat /tmp/lvm.conf > /etc/lvm/lvm.conf
+%end
+
+%packages
+@^minimal-environment
+%end
+
+%post --nochroot
+# Updates (netboot add -U yes): the installer's own scripts choose the UEK
+# repository of the installed kernel (80-enableUEKR8.ks: UEK R8 on, R7
+# off), but they run after this kickstart's %post. Without that choice,
+# the update takes UEK R7 and leaves the UEK R8 kernel old (rehearsal
+# 2026-12-07). The next %post does the same dnf config-manager lines first.
+if [ "@UPDATE@" = yes ]; then
+	cat /usr/share/anaconda/post-scripts/*.ks 2>/dev/null |
+	    grep '^dnf config-manager ' > /mnt/sysroot/root/netboot-repos.sh
+fi
+%end
+
+%post
+echo '@USER@ ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/@USER@
+chmod 440 /etc/sudoers.d/@USER@
+# The package proxy (the server's Squid), if the host has one
+if [ -n "@PROXY@" ]; then
+	echo "proxy=@PROXY@" >> /etc/dnf/dnf.conf
+fi
+# Updates (netboot add -U yes): all the packages, from Oracle's
+# repositories, after the installer's choice of UEK repository (the
+# %post --nochroot before). A failed update does not fail the install:
+# the last %post --nochroot tells the server.
+if [ "@UPDATE@" = yes ]; then
+	if { sh -ex /root/netboot-repos.sh && dnf -y upgrade; } \
+	    > /root/netboot-update.log 2>&1
+	then
+		echo updated > /root/netboot-update.result
+	else
+		echo update-failed > /root/netboot-update.result
+	fi
+	rm -f /root/netboot-repos.sh
+fi
+%end
+
+%post --nochroot
+# With -U yes: how the update went (updated or update-failed), to this server
+# (netboot watch and hosts)
+r=$(cat /mnt/sysroot/root/netboot-update.result 2>/dev/null)
+rm -f /mnt/sysroot/root/netboot-update.result
+[ -z "$r" ] ||
+    curl -fsS -m 10 --noproxy '*' -o /dev/null "http://@SERVER@/$r?@NAME@" || true
+# The last step: tell the server that the install has finished (netboot watch
+# and hosts). It never fails the install, and waits 10 s at most. In the
+# installer, as %pre: it has curl.
+curl -fsS -m 10 --noproxy '*' -o /dev/null 'http://@SERVER@/done?@NAME@' || true
+%end

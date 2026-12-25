@@ -1,0 +1,4 @@
+# hosts/@NAME@.update - netboot install wrote it, as @NAME@ (@MAC@) has
+# "netboot add -U yes". At the end of its install, install.site fetches
+# it: while it is here, install.site updates the new system (syspatch).
+update=yes

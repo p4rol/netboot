@@ -1,0 +1,23 @@
+# setup-alpine answers for @NAME@ (@MAC@), written by netboot arm.
+# netboot-install.start fills in REPO from alpine_repo= on the kernel
+# command line, and installs to disk itself (DISKOPTS=none here).
+KEYMAPOPTS="@KEYMAP@ @KEYMAP@"
+HOSTNAMEOPTS=@NAME@
+DEVDOPTS=mdev
+INTERFACESOPTS="auto lo
+iface lo inet loopback
+
+auto eth0
+iface eth0 inet dhcp
+"
+DNSOPTS=none
+TIMEZONEOPTS="@TIMEZONE@"
+PROXYOPTS="@ALPINE_PROXYOPTS@"
+APKREPOSOPTS="REPO"
+USEROPTS="-a -g wheel @USER@"
+USERSSHKEY="@KEY@"
+SSHDOPTS=openssh
+NTPOPTS=chrony
+DISKOPTS=none
+LBUOPTS=none
+APKCACHEOPTS=none

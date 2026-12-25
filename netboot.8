@@ -1,0 +1,1235 @@
+.\" Copyright (c) 2026 p4rol
+.\"
+.\" Permission to use, copy, modify, and distribute this software for any
+.\" purpose with or without fee is hereby granted, provided that the above
+.\" copyright notice and this permission notice appear in all copies.
+.\"
+.\" THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+.\" WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+.\" MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+.\" ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+.\" WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+.\" ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+.\" OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+.\"
+.Dd December 25, 2026
+.Dt NETBOOT 8
+.Os
+.Sh NAME
+.Nm netboot
+.Nd serve OS installers over the network, and make hosts netboot
+.Sh SYNOPSIS
+.Nm netboot
+.Op Fl nv
+.Op Fl f Ar file
+.Op Fl i Ar file
+.Op Fl r Ar dir
+.Op Ar command Op Ar arguments
+.Nm netboot
+.Ar command
+.Fl h
+.Nm netboot
+.Fl h Op Cm all | Ar command
+.Nm netboot
+.Fl V
+.Sh DESCRIPTION
+.Nm
+lets hosts on the LAN install OpenBSD, Ubuntu, Oracle Linux, Alpine Linux,
+FreeBSD, Proxmox VE or OpenWrt over the network from this machine.
+.Xr dhcpd 8
+gives a host its boot file,
+.Xr tftpd 8
+sends the boot file, and
+.Xr httpd 8
+sends the rest: the iPXE scripts, the kernels, the answer files and the
+packages.
+A FreeBSD host gets an install image that
+.Nm
+makes from FreeBSD's bootonly ISO image: iPXE reads it over HTTP as a disk.
+A Proxmox VE host gets the installer's kernel and initrd, and a copy of
+the installer's ISO that names this machine's answer script.
+The installer sends its MAC addresses to that script, which
+.Xr slowcgi 8
+runs, and gets the host's answer file.
+OpenWrt has no installer: an OpenWrt host gets Alpine's netboot files and
+a start script.
+Alpine's live system erases the disk, writes OpenWrt's image to it, and
+puts the host's settings on the image, which OpenWrt reads at its first
+boot.
+To serve OpenWrt, this machine must serve Alpine too.
+.Pp
+The servers send the files of one folder,
+.Pa /var/netboot/serve :
+hard links to the downloads in
+.Pa /var/netboot/dl ,
+and the files that
+.Nm
+makes from its templates.
+Each version of an OS that this machine serves has a record in
+.Pa /var/netboot/serve/versions ,
+and folders of its own.
+.Nm
+changes the folder in place: it writes each file under a hidden name first,
+and then renames it, so a host never gets half a file.
+One run at a time changes it; another run waits up to 30 seconds, and then
+stops.
+Each change of the versions, by
+.Cm os ,
+.Cm update
+or
+.Cm import ,
+can be taken back with
+.Cm undo .
+.Pp
+A host netboots when dhcpd gives it a boot file.
+A host that netboots and does not wait to install starts from its disk at
+once.
+It installs an OS without questions only while it is
+waiting to install:
+.Cm install
+writes its answer files, and
+.Cm reap
+ends the wait when its install starts.
+An install erases the host's disk.
+.Pp
+The commands that change dhcpd.conf, unbound or what this machine serves need root:
+run them with
+.Xr doas 1 .
+.Pp
+With no
+.Ar command ,
+.Nm
+shows where things stand, and the next step: the OSes and versions that
+this machine serves; quick checks (dhcpd, tftpd and httpd run, and it
+serves what it chose); each host, its OS and where its install is; the
+room on the file system of
+.Pa /var/netboot ;
+the newer versions that the weekly look found (see
+.Cm update ) ;
+what stopped runs left (see
+.Cm clean ) ;
+and a run of
+.Nm
+that goes on, such as
+.Cm os add .
+It needs no root and no network.
+Without root it cannot read the host records, and so it leaves out the OS
+of a host that does not wait to install.
+.Cm status ,
+an old name, shows it too.
+.Pp
+The options before the command are as follows:
+.Bl -tag -width Ds
+.It Fl f Ar file
+Read and change
+.Ar file
+instead of
+.Pa /etc/dhcpd.conf .
+.Fl c
+is the same.
+.It Fl h Op Cm all | Ar command
+Show the everyday commands, and exit.
+With
+.Cm all ,
+show the maintenance commands too; with a
+.Ar command ,
+its options.
+.It Fl i Ar file
+Read the hosts of the rehearsals from
+.Ar file
+instead of
+.Pa /etc/netboot/inventory .
+.It Fl n
+Say what would change, and change nothing.
+.It Fl r Ar dir
+Use
+.Ar dir
+instead of
+.Ev NB_ROOT
+of
+.Pa netboot.conf ,
+by default
+.Pa /var/netboot .
+.It Fl V
+Show the version, and exit.
+.It Fl v
+Show the detail of each step: the downloads, the folders and the URLs, for
+when something goes wrong.
+.El
+.Pp
+.Ql netboot Ar command Fl h
+shows the options of a command.
+The commands are as follows.
+.Ss add
+.Nm
+.Cm add
+.Op Fl y
+.Op Fl n Ar name
+.Op Fl m Ar mac
+.Op Fl a Ar address | Cm auto
+.Op Fl f Cm bios | uefi | detect
+.Op Fl o Ar os
+.Op Fl v Ar version
+.Op Fl s Cm minimized | standard
+.Op Fl d Ar disk | Cm auto
+.Op Fl e Cm quick | full
+.Op Fl u Ar user
+.Op Fl k Ar keyfile
+.Op Fl p Ar hash | Cm none
+.Op Fl x Cm yes | no
+.Op Fl U Cm yes | no
+.Op Fl A Cm yes | no
+.Pp
+Make a host netboot, in one step.
+.Cm add
+asks for each value that no option gives, with the default in brackets:
+.Bl -tag -width Ds
+.It Fl n Ar name
+The host name.
+.It Fl f Cm bios | uefi | detect
+The firmware.
+.Cm bios
+is the default, also with
+.Fl y .
+A host that netboots already keeps the firmware of its boot file.
+With
+.Cm detect ,
+.Cm add
+waits for the host's first network boot, and takes its firmware and its MAC
+address from its DHCP request.
+.It Fl m Ar mac
+The MAC address.
+.It Fl a Ar address | Cm auto
+The fixed address.
+.Cm auto ,
+the default, is the one that
+.Xr dhcptool 1
+suggests: the first free one.
+.It Fl o Ar os
+.Cm ubuntu ,
+.Cm oel9 ,
+.Cm alpine ,
+.Cm openbsd ,
+.Cm freebsd ,
+.Cm proxmox
+or
+.Cm openwrt .
+Only the OSes that this machine serves.
+.It Fl v Ar version
+The OS's version, when this machine serves more than one; by default the
+newest.
+A release, such as 24.04, gives the version of it that is served.
+The record keeps the release: after
+.Cm update
+the host gets the newer point release of it.
+.It Fl s Cm minimized | standard
+The Ubuntu install: minimized, the default, or standard.
+.It Fl d Ar disk | Cm auto
+The disk to install on, as that OS names it.
+.Cm auto ,
+the default, is the first internal disk.
+Proxmox VE needs the disk's name, such as sda: it has no
+.Cm auto .
+.It Fl e Cm quick | full
+How the install erases the disk: only the parts that hold old partition
+tables, LVM and RAID data, the default, or all of it.
+A quick erase is not a wipe: old data deeper in the disk stays.
+Proxmox VE's installer erases the disk itself: quick only.
+.It Fl u Ar user
+The user on the new host.
+OpenWrt has root only.
+.It Fl k Ar keyfile
+That user's SSH public key.
+.It Fl p Ar hash | Cm none
+A password, given as a bcrypt hash
+.Pq Ql encrypt -b a .
+Without a password, the user logs in with the key only.
+.Cm add
+keeps only the hash.
+Proxmox VE needs a password: its web page, on port 8006, has no key
+login.
+There root gets the same password and key, and the user gets the web
+page's Administrator role.
+OpenWrt needs a password too: root's, for its web page.
+Its SSH takes the key only.
+.It Fl x Cm yes | no
+Use this machine's Squid as the proxy for packages.
+The default is yes.
+.It Fl U Cm yes | no
+Update the packages at the end of the install, before the host's first
+boot: OpenBSD with
+.Xr syspatch 8
+(and a kernel relinked with the patches), FreeBSD with freebsd-update and
+pkg, Oracle Linux with dnf, Alpine with apk.
+Proxmox VE takes all the updates with apt, at its first boot.
+The default is no, for a quicker install.
+Ubuntu's installer always takes the security fixes: there yes takes all
+the updates.
+For OpenWrt, only no: to update it with a new image, install the host
+again.
+A failed update does not stop the install: the host is installed, and
+.Cm hosts
+and
+.Cm watch
+say that its update failed.
+The host's log of it is
+.Pa /var/log/netboot-update.log
+.Pq Oracle Linux: Pa /root/netboot-update.log .
+.It Fl A Cm yes | no
+Install the host now, at its next netboot, which erases its disk.
+Without
+.Fl A ,
+.Cm add
+ends with the question of
+.Cm install ,
+where Enter installs it later.
+.It Fl y
+Take the default answers, and do not ask first.
+.El
+.Pp
+Then
+.Cm add
+gives the host its fixed address and its boot file in dhcpd.conf, its name
+in unbound, and a record in
+.Pa /var/netboot/hosts .
+It restarts dhcpd and reloads unbound.
+For a host that dhcpd.conf has already,
+.Cm add
+keeps its address.
+.Pp
+When
+.Cm add
+asked its questions (no
+.Fl y ) ,
+it ends with the same add as one command line, to keep and use again:
+each value as it was decided (the firmware that it detected, the address
+that it chose), and every option.
+It does so also after
+.Fl n ,
+and after the answer n to its last question.
+For another host, change
+.Fl n
+and
+.Fl m ,
+and give
+.Fl a Cm auto .
+For a host with no password the line has
+.Fl p Cm none
+and
+.Fl y ,
+and asks nothing.
+For a host with a password it has neither: it asks only for the
+password and whether to go ahead.
+The line never holds the password hash.
+.Ss build
+.Nm
+.Cm build
+.Op Fl e Cm production | rehearsal
+.Op Fl s Ar dir
+.Ar dir
+.Pp
+Make a folder to serve in
+.Ar dir ,
+a new or empty directory: the boot scripts, the boot configuration, and
+hard links to the downloads, for the versions that this machine serves.
+A production folder, the default, is for the LAN.
+A rehearsal folder is for virtual machines on QEMU's own network.
+Use it to test a change before this machine serves it.
+.Bl -tag -width Ds
+.It Fl e Cm production | rehearsal
+The kind of folder.
+.It Fl s Ar dir
+The versions: the records,
+.Pa OS-VERSION.conf ,
+in
+.Ar dir .
+Without
+.Fl s ,
+those that this machine serves, or with none, the repository's.
+.El
+.Ss cancel
+.Nm
+.Cm cancel
+.Op Fl t Ar dir
+.Ar name
+.Pp
+Cancel the install of host
+.Ar name ,
+if it has not started: remove its answer files.
+Its next netboot starts from its disk.
+.Cm disarm
+is its old name.
+.Ss check
+.Nm
+.Cm check
+.Op Ar dir
+.Pp
+Find mistakes in the folder
+.Ar dir :
+a record that is not complete, two versions of one release, missing
+files, links that go outside it, answer files of hosts that do not wait to
+install, URLs of other servers, values that the templates did not fill in,
+netboot's own files that are older than
+.Nm
+.Pq see Cm refresh ,
+and what a stopped run left.
+.Pp
+Without
+.Ar dir ,
+check this machine: what it serves, that tftpd and httpd serve
+.Pa /var/netboot/serve ,
+the
+.Cm reap
+job in root's crontab, the boot file of each host, and sq and the
+vendors' keys.
+.Ss clean
+.Nm
+.Cm clean
+.Op Fl ny
+.Pp
+Remove the versions that this machine served before and that nothing needs
+now, and the downloads that no version uses.
+A version stays while
+.Cm undo
+needs it, or a host waits to install it.
+It also removes what stopped runs left: a file under a hidden name, a
+download that no version uses, and a folder of
+.Nm Ns 's
+in
+.Pa /tmp
+that has not changed for a day.
+A download that was written in the last 2 minutes stays, as a run may be
+downloading it.
+.Cm clean
+lists what it will remove, and asks first.
+It stops while another run of
+.Nm
+on this machine downloads or changes what it serves
+.Pq Cm init , os , update , import , fetch , undo No or Cm reset :
+run it again when that run has ended.
+.Cm prune
+is its old name.
+.Bl -tag -width Ds
+.It Fl n
+Only list what would go.
+.It Fl y
+Do not ask first.
+.El
+.Ss fetch
+.Nm
+.Cm fetch
+.Pp
+Download each version that this machine serves into
+.Pa /var/netboot/dl ,
+and check each file.
+For OpenBSD,
+.Xr signify 1
+checks the sets.
+For the others, each file must have the SHA256 of its version's record.
+Then
+.Cm fetch
+copies out of the ISO images the files that are served.
+It removes Oracle Linux's DVD once its files are copied out: nothing reads
+it again.
+It copies iPXE's boot files out of
+.Pa /usr/local/share/netboot/ipxe/bin ,
+and replaces a copy in
+.Pa /var/netboot/dl
+that has another SHA256.
+It skips a file that it checked before, and continues a download that
+stopped.
+It stops at a file that has another SHA256, and keeps a download that is
+wrong as
+.Pa file.bad .
+.Ss hosts
+.Nm
+.Cm hosts
+.Op Fl 1c
+.Op Fl t Ar dir
+.Op Ar name
+.Pp
+List the hosts that netboot, in a table: each one's OS, its address, and
+where its install is: it waits to install; it has started; it is
+installing, after its answer files; or its last install, from the history:
+installed (and how long it took), stalled or cancelled.
+Only root can read the host records: without
+.Xr doas 1 ,
+the OS of a host that does not wait to install is not shown.
+.Pp
+With
+.Ar name ,
+show that host: its record, without its password hash; its host in
+dhcpd.conf, with its boot file; where its install is; its answer files
+while it waits to install; and the add that makes it again, as one command
+line, as
+.Cm add
+prints it, with
+.Fl A Cm no .
+.Pp
+.Cm status
+and
+.Cm show
+are its old names;
+.Cm status
+alone shows the home screen.
+.Bl -tag -width Ds
+.It Fl 1
+Only the names, one on each line, for completion in a shell.
+It needs no root.
+.It Fl c
+Write CSV: name, os, mac, disk, armed and started.
+A host with a record that does not wait to install has the last two empty.
+.It Fl t Ar dir
+The hosts of the folder
+.Ar dir ,
+not of
+.Pa /var/netboot/serve .
+.El
+.Ss import
+.Nm
+.Cm import
+.Op Fl ny
+.Ar link | file
+.Pp
+Install a new version of an OS from an ISO image on this machine, or from
+its link.
+The vendor's name of the file gives the OS and the version, for example
+.Pa OracleLinux-R9-U9-x86_64-dvd.iso .
+The file's SHA256 must be the one that the vendor signed for that name.
+.Cm import
+links or copies the file into
+.Pa /var/netboot/dl/iso ,
+so it is not downloaded again, and then goes on as
+.Cm update :
+the version takes the place of the version of its release that is served.
+A new release comes with
+.Cm os add .
+.Bl -tag -width Ds
+.It Fl n
+Only find the version, and say what would change.
+.It Fl y
+Do not ask first.
+.El
+.Ss init
+.Nm
+.Cm init
+.Op Fl ny
+.Op Fl s Ar file
+.Pp
+Set up netboot on a new machine, which serves nothing yet.
+.Cm init
+checks what
+.Nm
+needs: curl, sq, signify, dhcptool and unboundtool.
+It looks up the size of each version first, and shows them in a table:
+each version that netboot's own list has, its download, and what stays on
+the file system of
+.Pa /var/netboot .
+Then it asks, for each version, whether to serve it.
+An answer that is not y or n is asked again.
+An ISO image of that version in the folder of
+.Ev NB_ISO_IMAGES
+need not be downloaded.
+Then
+.Cm init
+does the rest: it downloads and checks the versions, makes and checks
+.Pa /var/netboot/serve ,
+starts tftpd and httpd, and checks this machine.
+Where a vendor signs a small file (Ubuntu, Oracle Linux), it checks the
+signature before the download.
+It shows one line for each version, or the reason when a check fails.
+A version that is downloaded already is not downloaded again.
+.Bl -tag -width Ds
+.It Fl n
+Only show what it would do.
+.It Fl s Ar file
+First restore the host records that
+.Cm save
+wrote into
+.Ar file ,
+and offer its versions, and the repository's of each other OS.
+.It Fl y
+Take the default answers, and do not ask.
+.El
+.Ss install
+.Nm
+.Cm install
+.Op Fl iwy
+.Op Fl t Ar dir
+.Op Fl v Ar version
+.Ar name
+.Pp
+Make the next netboot of host
+.Ar name
+install the OS of its record, or of the inventory, without questions, and
+erase its disk.
+The record names a release, such as Ubuntu 26.04: the host gets the version
+of it that this machine serves; a record with none gets the newest.
+.Cm install
+shows what it erases and what it installs, and asks for the host's name to
+be typed.
+It writes the host's answer files into
+.Pa /var/netboot/serve ,
+or into
+.Ar dir .
+At its next netboot the host shows a warning on its screen first.
+Press c then to cancel the install: the host starts from its disk.
+An install that has not started within
+.Ev NB_INSTALL_HOURS
+hours (24 by default, in
+.Pa netboot.conf )
+is cancelled.
+.Cm arm
+is its old name.
+.Bl -tag -width Ds
+.It Fl i
+By hand: start the installer with no answer file and no erase script.
+It asks its usual questions on the host's screen, the disk too.
+For Ubuntu, Oracle Linux, Alpine, FreeBSD and Proxmox VE.
+For OpenWrt, Alpine's live system starts: log in as root, and write
+OpenWrt's image to the disk.
+An OpenBSD host needs no
+.Fl i :
+at the boot> prompt of its next netboot, type
+.Ic boot tftp:bsd.rd ,
+or for another version
+.Ic boot tftp:openbsd/ Ns Ar version Ns Ic /bsd.rd .
+.Cm reap
+ends the wait when the host fetches its script, and does not wait for
+the install to end.
+.It Fl t Ar dir
+The folder
+.Ar dir ,
+not
+.Pa /var/netboot/serve .
+.It Fl v Ar version
+First give the host another version that this machine serves, or its
+release: its record names that release from now on.
+Without
+.Fl y ,
+.Cm install
+then asks whether to install it now; Enter installs it later.
+.It Fl w
+Also start the host, as
+.Cm wake
+does.
+.It Fl y
+Do not ask first.
+.El
+.Bl -tag -width Ds
+.It Fl n
+Only say what it would do.
+.El
+.Ss os
+.Nm
+.Cm os
+.Cm add | remove
+.Op Fl ny
+.Ar os
+.Op Ar version
+.Pp
+.Cm os Cm add
+serves another OS, in the version that the repository lists; with
+.Ar version ,
+another release of an OS, beside the others, for example Ubuntu 24.04
+beside 26.04.
+It finds the version at the vendor, as
+.Cm update
+does: for Ubuntu a release (24.04) gives its newest point release.
+It downloads and checks it, and then serves it.
+.Cm add
+then asks which version a host gets.
+For OpenBSD, the loaders of the newest version start the other
+version's bsd.rd.
+OpenWrt needs Alpine: add Alpine first.
+For OpenWrt, a series (25.12) gives its newest release; release
+candidates do not count.
+.Pp
+.Cm os Cm remove
+stops serving an OS, or with
+.Ar version
+that release of it.
+It refuses while a host waits to install it, or a host record names it.
+It does not remove the last version of Alpine while this machine serves
+OpenWrt, or a version of Alpine while an OpenWrt host waits to install
+from it.
+Its files stay for
+.Cm undo ;
+then
+.Cm clean
+removes them.
+.Bl -tag -width Ds
+.It Fl n
+Only say what would change.
+.It Fl y
+Do not ask first.
+.El
+.Ss probe
+.Nm
+.Cm probe
+.Op Fl l
+.Op Fl s Ar server
+.Op Fl t Ar dir
+.Pp
+Fetch each file that the boot chain of a folder names, over HTTP and TFTP,
+and compare it with the file in the folder.
+By default,
+.Cm probe
+uses the test ports 8080 and 6969 and the rehearsal folder,
+.Pa /var/netboot/stage .
+.Bl -tag -width Ds
+.It Fl l
+Use the servers of the LAN, on ports 80 and 69, and
+.Pa /var/netboot/serve .
+.It Fl s Ar server
+Fetch from
+.Ar server
+instead of
+.Ev NB_SERVER_PRODUCTION .
+.It Fl t Ar dir
+Compare with the folder
+.Ar dir .
+.El
+.Ss reap
+.Nm
+.Cm reap
+.Op Fl l Ar log
+.Op Fl t Ar dir
+.Pp
+End the wait of each host whose install has started, as httpd's access
+log shows.
+A host whose answer files nobody fetched no longer waits after a time, and
+an install that has not started within
+.Ev NB_INSTALL_HOURS
+hours is cancelled.
+Root's
+.Xr cron 8
+runs
+.Cm reap
+each minute.
+.Ss refresh
+.Nm
+.Cm refresh
+.Op Fl n
+.Pp
+Make netboot's own files in
+.Pa /var/netboot/serve
+again: the boot script, the iPXE and OpenBSD boot files, the boot
+configuration, the OpenBSD site sets, and Proxmox VE's answer script and
+the copy of its ISO.
+Each file that differs takes the place of the one that is served, by a
+rename.
+Run it after a new
+.Nm
+is installed.
+.Cm check
+says when it is needed.
+.Bl -tag -width Ds
+.It Fl n
+Only list the files that it would replace.
+.El
+.Ss remove
+.Nm
+.Cm remove
+.Op Fl ry
+.Ar name
+.Pp
+Take host
+.Ar name
+out of netboot: cancel its install, take away its boot file in dhcpd.conf,
+and remove its record.
+.Cm remove
+shows what it will do, and asks first.
+.Cm forget
+is its old name.
+.Bl -tag -width Ds
+.It Fl r
+Also remove the host from dhcpd.conf and from unbound.
+.It Fl y
+Do not ask first.
+.El
+.Ss reset
+.Nm
+.Cm reset
+.Op Fl any
+.Pp
+Take netboot back, part by part.
+.Cm reset
+asks for each part, from the least to the most drastic, with what it
+holds now: cancel the installs that wait to start; take the hosts out of
+netboot, their boot files and records; also remove them from dhcpd.conf and
+unbound; the rehearsal folder and the versions that this machine served
+before; what it serves; the downloads; the logs.
+It does not ask about a part that has nothing to do.
+Then it shows what it will do, and you type
+.Dq reset .
+When the downloads go and what it serves stays, it says what is next.
+As
+.Cm clean
+does, it stops while another run of
+.Nm
+downloads or changes what this machine serves.
+.Pp
+It saves the host records first, to
+.Pa /root/netboot-hosts.YYYY-MM-DD-HHMMSS ,
+for
+.Cm init Fl s .
+With what it serves, tftpd and httpd stop.
+It never touches
+.Pa /etc/netboot ,
+the ISO images of
+.Ev NB_ISO_IMAGES
+or the backups of dhcpd.conf.
+With every part, this machine is as just after
+.Nm
+was installed, and
+.Cm init
+sets netboot up again.
+.Bl -tag -width Ds
+.It Fl a
+Choose every part.
+You still type
+.Dq reset .
+.It Fl n
+Only show what would go.
+.It Fl y
+With
+.Fl a :
+no question at all.
+.El
+.Ss restore
+.Nm
+.Cm restore
+.Op Fl y
+.Ar file
+.Pp
+Put back the host records that
+.Cm save
+wrote into
+.Ar file ,
+for example on a new machine.
+A record that is there and differs stays as it is.
+.Cm restore
+names each version in
+.Ar file
+that this machine does not serve, with the
+.Cm os add
+that serves it;
+.Cm init Fl s
+offers them.
+.Bl -tag -width Ds
+.It Fl y
+Replace a record that is there and differs.
+.El
+.Ss save
+.Nm
+.Cm save
+.Ar file
+.Pp
+Write the host records, and the records of the versions that this machine
+serves, into
+.Ar file ,
+which only its owner can read: the host records hold the password hashes.
+Keep a copy of
+.Pa /etc/dhcpd.conf
+too: it holds the hosts themselves.
+.Ss serve-stage
+.Nm
+.Cm serve-stage
+.Op Fl t Ar dir
+.Pp
+Serve the rehearsal folder,
+.Pa /var/netboot/stage ,
+or
+.Ar dir ,
+with tftpd on port 6969 and httpd on port 8080, and reap it each 20 seconds,
+until Ctrl-C.
+When the folder has Proxmox VE's answer script, a slowcgi of its own runs
+it.
+dhcpd does not change, so no host on the LAN starts from this folder.
+.Ss undo
+.Nm
+.Cm undo
+.Op Fl ny
+.Pp
+Take back the last change of the versions that this machine serves: a
+version that
+.Cm os add
+added goes; one that
+.Cm os remove
+removed is served again; after
+.Cm update
+or
+.Cm import ,
+the point release before is served again in place of the new one.
+It shows the change, and asks first.
+It refuses while a host waits to install the version that it would take
+out, and when
+.Cm clean
+has removed the files that it needs.
+Run again, it makes the change again.
+.Bl -tag -width Ds
+.It Fl n
+Only say what would change.
+.It Fl y
+Do not ask first.
+.El
+.Ss update
+.Nm
+.Cm update
+.Op Fl ny
+.Op Ar os Op Ar version
+.Pp
+Serve the newest point release of each release of
+.Ar os
+that this machine serves, or
+.Ar version ,
+in place of the one it serves: for Ubuntu, the newest of its series
+(26.04.2 in place of 26.04.1); for Oracle Linux, the newest update of
+Oracle Linux 9; for Alpine, the newest of its branch; for FreeBSD, the
+newest minor release (15.2 in place of 15.1); for OpenWrt, the newest of
+its series (25.12.7 in place of 25.12.6).
+A new release, such as Ubuntu 28.04, FreeBSD 16.0, Proxmox VE 9.4,
+OpenWrt 26.1 or OpenBSD 8.1, comes
+beside the others with
+.Cm os add .
+OpenBSD has no point releases:
+.Xr syspatch 8
+updates an installed host.
+Proxmox VE has none either: each version, older or newer, comes beside
+the others with
+.Cm os add ,
+and apt updates an installed host.
+.Pp
+.Cm update
+finds the version on the vendor's site, and checks the signature of its
+checksum file.
+It stops if the file system of
+.Pa /var/netboot
+has no room, and offers to remove what
+.Cm clean
+would remove.
+Then it downloads the version as
+.Cm fetch
+does, and serves it in place of the old one, whose record and files stay
+for
+.Cm undo .
+A host whose record names the release gets the new version from then on;
+a host that waits to install keeps the old one.
+.Pp
+With no
+.Ar os ,
+.Cm update
+only looks: for each release that this machine serves, it finds the newest
+point release as above, with the vendor's signature where the vendor signs
+its list, and the vendor's newest release; and says which are newer.
+It downloads nothing more, and needs no root.
+As root, and without
+.Fl n ,
+it keeps what it found in
+.Pa /var/netboot/updates ,
+which the home screen shows for 14 days.
+Root's crontab runs it each Monday at 04:00.
+.Bl -tag -width Ds
+.It Fl n
+Only find the version, and say what would change.
+With no
+.Ar os ,
+keep no record of what it found.
+.It Fl y
+Do not ask first.
+.El
+.Ss verify
+.Nm
+.Cm verify
+.Op Ar os ...
+.Pp
+Check the SHA256 in the record of each version that this machine serves
+against the vendor's signature, as the vendor gives it now.
+.Xr sq 1
+checks Ubuntu's signed SHA256SUMS, Oracle's clearsigned checksum file,
+the signature of each Alpine image, FreeBSD's clearsigned release
+announcement and Proxmox's signed SHA256SUMS, with the vendor's key in
+.Pa /usr/local/share/netboot/keys/vendor .
+.Xr signify 1
+checks the OpenBSD sets.
+.Cm verify
+reads the Alpine images and the OpenBSD sets that
+.Cm fetch
+downloaded.
+It does not need root.
+.Ss versions
+.Nm
+.Cm versions
+.Op Fl l | Fl p Op Ar dir
+.Pp
+Show the versions of each OS that this machine serves, the newest first.
+If the repository lists other versions,
+.Cm versions
+says what a new machine set up from it would serve.
+.Bl -tag -width Ds
+.It Fl l
+Show the whole table: each version that this machine serves, served before
+(kept for
+.Cm undo ) ,
+or the repository lists, and how many host records name its release.
+.It Fl p Op Ar dir
+Print the record of each version that this machine serves, each after a
+line with its name.
+With
+.Ar dir ,
+write them into
+.Ar dir ,
+the repository's
+.Pa netboot/versions.d ,
+and name the records there that this machine does not serve.
+.El
+.Ss wake
+.Nm
+.Cm wake
+.Ar name
+.Pp
+Start host
+.Ar name
+over the network: send a wake-on-LAN frame to its MAC address, with
+.Ql arp -W
+on the LAN's interface
+.Pq Ev NB_LAN_IF in Pa netboot.conf .
+It works only for a machine whose network card and firmware have
+wake-on-LAN on.
+.Ss watch
+.Nm
+.Cm watch
+.Op Fl t Ar dir
+.Op Ar name
+.Pp
+With no
+.Ar name ,
+.Cm watch
+lists the hosts that have an install to follow, with their OS and where
+their install is, and asks which one: its number or its name.
+An install that goes on comes first in the list, and the first of them is
+the default.
+.Pp
+Follow the install of host
+.Ar name
+as it goes, every 2 seconds: its address from dhcpd and its boot file from
+tftpd, in
+.Pa /var/log/daemon ,
+which root and the group wheel can read; its requests to httpd: its boot
+script, the installer, its answer files and its erase script; and its call
+home, which ends the install.
+An OpenWrt host also says when its image is on the disk, before it
+starts OpenWrt.
+Then it waits until the host answers on SSH.
+When a step does not come, it gives a hint.
+Ctrl-C stops the watching, not the install.
+For a host whose install has ended,
+.Cm watch
+shows its last install, from the history.
+.Pp
+Each installer calls home as its last step: it asks httpd for
+.Pa /done?name .
+That never stops an install.
+.Cm reap
+writes each step of each install to the history: when the host waits to
+install, when its install begins, when it fetches its answer files, when it
+calls home, and when it answers on SSH.
+Each step has the time of its request in httpd's log, not the time that
+.Cm reap
+ran.
+An install that has not called home within 3 hours is
+.Dq stalled .
+For OpenWrt, the history then says when the image was written.
+.Bl -tag -width Ds
+.It Fl t Ar dir
+The folder (default
+.Pa /var/netboot/serve ) .
+The rehearsal folder has its own history,
+.Pa dir/.history .
+Its hosts' DHCP and TFTP do not show: QEMU does them.
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa /etc/netboot/netboot.conf
+the site's settings: the server, the LAN interface, the user, the key and
+the proxy, and the netboot folder
+.Pq Ev NB_ROOT ;
+its values win over the defaults
+.It Pa /etc/netboot/inventory
+the hosts of the rehearsals
+.It Pa /usr/local/share/netboot/netboot.conf
+the defaults
+.It Pa /usr/local/share/examples/netboot
+an example of the site's settings, and of the settings of httpd, tftpd,
+slowcgi, cron and newsyslog that
+.Nm
+needs
+.It Pa /usr/local/share/netboot/versions.conf
+what is the same for each version of an OS: the vendors' sites and keys
+.It Pa /usr/local/share/netboot/versions.d
+the repository's versions, one record each, which
+.Cm init
+offers
+.It Pa /usr/local/share/netboot/keys/vendor
+the vendors' OpenPGP keys
+.It Pa /usr/local/share/netboot/templates
+the answer files, before
+.Cm install
+fills them in
+.It Pa /usr/local/share/netboot/os
+what netboot knows of each OS, one file each
+.It Pa /var/netboot/dl
+the downloads, and the files taken out of them
+.It Pa /var/netboot/serve
+what tftpd and httpd serve
+.It Pa /var/netboot/serve/cgi
+Proxmox VE's answer script, and the answer files of the Proxmox VE hosts
+that wait to install; slowcgi runs the script in this folder, and httpd
+does not send its files
+.It Pa /var/netboot/serve/versions
+the record of each version that this machine serves
+.It Pa /var/netboot/serve/versions.old
+the records of the versions that it served before, for
+.Cm undo
+.It Pa /var/netboot/serve/changes
+each change of the versions, for
+.Cm undo
+.It Pa /var/netboot/stage
+the rehearsal folder
+.It Pa /var/netboot/hosts
+the host records of
+.Cm add ;
+only root can read them
+.It Pa /var/netboot/logs
+the logs of httpd, which
+.Cm reap
+reads
+.It Pa /var/netboot/history
+each step of each install: when, the host, and what happened; all can
+read it
+.It Pa /var/netboot/updates
+the newest version of each OS that the last
+.Cm update
+with no
+.Ar os
+found, for the home screen
+.It Pa /etc/dhcpd.conf
+the hosts and their boot files
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Cm check ,
+.Cm probe
+and
+.Cm verify
+exit 1 if a check fails.
+.Cm add ,
+.Cm install ,
+.Cm remove
+and
+.Cm clean
+exit 1 if they stop before they change anything, such as after the answer
+no.
+.Cm update
+and
+.Cm import
+exit 0 when the version that is served is the newest.
+.Cm update
+with no
+.Ar os
+exits 1 if it could not look at a vendor.
+.Sh EXAMPLES
+See where things stand, and what to do next:
+.Bd -literal -offset indent
+$ netboot
+.Ed
+.Pp
+Set up a new machine to serve netboot, choosing the OSes:
+.Bd -literal -offset indent
+$ doas netboot init
+.Ed
+.Pp
+Set up a host, with questions, and list the hosts:
+.Bd -literal -offset indent
+$ doas netboot add
+$ netboot hosts
+.Ed
+.Pp
+Install a host again, start it from here, and follow its install:
+.Bd -literal -offset indent
+$ doas netboot install -w kitchen
+$ netboot watch kitchen
+.Ed
+.Pp
+Cancel that install before it starts:
+.Bd -literal -offset indent
+$ doas netboot cancel kitchen
+.Ed
+.Pp
+Serve another OS, and another release of Ubuntu beside 26.04:
+.Bd -literal -offset indent
+$ doas netboot os add alpine
+$ doas netboot os add ubuntu 24.04
+.Ed
+.Pp
+Look for newer versions, then get the newer Oracle Linux:
+.Bd -literal -offset indent
+$ netboot update
+$ doas netboot update oel9
+.Ed
+.Pp
+Install a host with Ubuntu 24.04 from now on:
+.Bd -literal -offset indent
+$ doas netboot install -v 24.04 kitchen
+.Ed
+.Pp
+Take back the last change of the versions:
+.Bd -literal -offset indent
+$ doas netboot undo
+.Ed
+.Pp
+Install Ubuntu from an ISO image that is on this machine already:
+.Bd -literal -offset indent
+$ doas netboot import /var/iso/ubuntu-26.04.2-live-server-amd64.iso
+.Ed
+.Pp
+Keep the host records and versions of this machine, for a new one:
+.Bd -literal -offset indent
+$ doas netboot save /root/netboot-hosts
+.Ed
+.Pp
+Take a host out of netboot and out of dhcpd.conf, without a question:
+.Bd -literal -offset indent
+$ doas netboot remove -r -y kitchen
+.Ed
+.Pp
+Start again from nothing:
+.Bd -literal -offset indent
+$ doas netboot reset -a
+$ doas netboot init
+.Ed
+.Sh SEE ALSO
+.Xr dhcptool 1 ,
+.Xr doas 1 ,
+.Xr signify 1 ,
+.Xr sq 1 ,
+.Xr unboundtool 1 ,
+.Xr dhcpd.conf 5 ,
+.Xr dhcpd 8 ,
+.Xr httpd 8 ,
+.Xr slowcgi 8 ,
+.Xr tftpd 8
+.Pp
+The guide,
+.Pa docs/guide.md ,
+in netboot's repository.
+.Sh AUTHORS
+.An p4rol
+.Sh CAVEATS
+An install erases its host's disk without a question.
+Install only a host whose disk can go.
+.Pp
+A host that netboots first in its firmware's boot order asks the server at each
+start, and starts from its disk when it does not wait to install.
+Most hosts keep the disk first, and netboot from the firmware's boot menu.

@@ -1,0 +1,214 @@
+#!/bin/sh
+# hosts/@MAC_HYPHEN@.erase.sh - erase disk @DISK@ of @NAME@ (@MAC@) before its
+# installer looks at it. Written by "netboot arm @NAME@". The answer file
+# fetches it, runs it, and stops the install if it fails.
+#
+# The whole disk goes to the new system. Leftovers of older installs broke
+# the pilot twice (2026-12-01): an old LVM came back at a new partition, and
+# an old XFS journal inside a new volume. The inventory chooses:
+#   full   zero the whole disk (the default)
+#   quick  zero the first 16 MiB of each partition there now, and the first
+#          and last 16 MiB of the disk (for large, slow disks)
+#
+# The disk @DISK@: "auto" is the first internal disk. The installer reads
+# the disk's name from /tmp/netboot-disk, which this writes at the end.
+#
+# For the tests: NB_ERASE_TEST=DIR runs on DIR/disk, a file, with DIR/sys
+# and DIR/proc in place of /sys and /proc, and writes DIR/netboot-disk.
+t=${NB_ERASE_TEST:-}
+mode=@ERASE@
+name=@DISK@
+disk="the disk"
+
+say() { echo "netboot erase: $*"; }
+fail() { say "$*"; say "stopped: $disk is not erased"; exit 1; }
+
+# The first internal disk, by name: not removable, not on USB, not a loop,
+# RAM, optical, device-mapper or RAID device, and not empty
+if [ "$name" = auto ]; then
+	name=""
+	for b in "$t"/sys/block/*; do
+		n=${b##*/}
+		case $n in
+		loop*|ram*|zram*|sr*|fd*|dm-*|md*|nbd*) continue ;;
+		esac
+		[ "$(cat "$b/removable" 2>/dev/null)" = 0 ] || continue
+		[ "$(cat "$b/size" 2>/dev/null || echo 0)" -gt 0 ] || continue
+		case $(readlink -f "$b/device" 2>/dev/null) in
+		*/usb*) continue ;;
+		esac
+		name=$n
+		break
+	done
+	[ -n "$name" ] || fail "no internal disk"
+	say "the first internal disk is $name"
+fi
+if [ -n "$t" ]; then disk=$t/disk; else disk=/dev/$name; fi
+sysdisk=$t/sys/block/$name
+
+if [ -n "$t" ]; then
+	[ -f "$disk" ] || fail "no disk $disk"
+	size=$(wc -c < "$disk" | tr -d ' ')
+else
+	[ -b "$disk" ] || fail "no disk $disk"
+	size=$(blockdev --getsize64 "$disk") || fail "cannot read the size of $disk"
+fi
+sectors=$((size / 512))
+mib=$((size / 1048576))
+[ "$mib" -ge 32 ] || fail "$disk has only $mib MiB"
+say "$mode erase of $disk ($mib MiB)"
+
+# lvm_wait: udev's work is done, and so is each LVM switch-on that it
+# started. LVM 2.03.14 and later (Ubuntu 24.04) switch a volume group on
+# from udev in a systemd unit of its own, lvm-activate-VG, which udevadm
+# settle does not wait for. On a test host (2026-12-13) it switched the old
+# LVM of Ubuntu 26.04 on again 0.6 s after step 1 switched it off: during
+# the erase.
+lvm_wait() {
+	[ -z "$t" ] || return 0
+	command -v udevadm >/dev/null 2>&1 && udevadm settle
+	command -v systemctl >/dev/null 2>&1 || return 0
+	w=0
+	while [ "$w" -lt 20 ] && systemctl list-units --no-legend \
+	    --state=activating,active 'lvm-activate-*' 2>/dev/null | grep -q .; do
+		sleep 1
+		w=$((w + 1))
+	done
+}
+
+# unhold: remove the device-mapper devices on the disk (LUKS, multipath,
+# an LVM that vgchange left), the top ones first. Only these: the Oracle
+# Linux installer runs on a device-mapper device of its own (live-rw).
+# After the erase, only this removes an old LVM: vgchange no longer finds
+# its volume group on the zeroed disk.
+unhold() {
+	for i in 1 2 3; do
+		for h in "$sysdisk"/holders/* "$sysdisk"/$name*/holders/*; do
+			[ -e "$h" ] || continue
+			n=$(cat "$t/sys/block/${h##*/}/dm/name" 2>/dev/null) || continue
+			dmsetup remove "$n" >/dev/null 2>&1
+		done
+	done
+}
+
+# 1. Switch off what the live system started on the disk
+lvm_wait
+command -v vgchange >/dev/null 2>&1 && vgchange -an >/dev/null 2>&1
+command -v mdadm >/dev/null 2>&1 && mdadm --stop --scan >/dev/null 2>&1
+while read -r dev rest; do
+	case $dev in
+	"$disk"*) swapoff "$dev" || fail "cannot switch off swap $dev" ;;
+	esac
+done < "$t/proc/swaps"
+unhold
+for h in "$sysdisk"/holders/* "$sysdisk"/$name*/holders/*; do
+	[ -e "$h" ] || continue
+	p=${h%/holders/*}
+	fail "${p##*/} is still in use by ${h##*/}"
+done
+while read -r dev mnt rest; do
+	case $dev in
+	"$disk"*) fail "$dev is mounted on $mnt" ;;
+	esac
+done < "$t/proc/mounts"
+
+# zero SECTOR COUNT: COUNT sectors of 512 bytes from SECTOR on
+zero() {
+	dd if=/dev/zero of="$disk" bs=512 seek="$1" count="$2" conv=notrunc \
+	    2>/dev/null || fail "cannot write $disk at sector $1"
+}
+
+# 2. Erase
+case $mode in
+full)
+	# -f: util-linux refuses a disk with a partition table without it.
+	# The Oracle Linux installer has no blkdiscard, busybox's has no -z.
+	if blkdiscard -f -z "$disk" 2>/dev/null; then
+		say "zeroed with blkdiscard -z"
+	else
+		say "zeroing $mib MiB with dd: on a large disk, this takes long"
+		dd if=/dev/zero of="$disk" bs=1048576 count="$mib" conv=notrunc \
+		    2>/dev/null || fail "cannot write $disk"
+		# The rest after the last whole MiB: the backup GPT is there
+		zero $((sectors - 2048)) 2048
+	fi ;;
+quick)
+	n=0
+	for s in "$sysdisk"/$name*/start; do
+		[ -f "$s" ] || continue
+		s=$(cat "$s")
+		c=32768
+		[ $((s + c)) -le "$sectors" ] || c=$((sectors - s))
+		zero "$s" "$c"
+		n=$((n + 1))
+	done
+	zero 0 32768
+	zero $((sectors - 32768)) 32768
+	say "zeroed the start of $n partitions, and the first and last 16 MiB" ;;
+*)
+	fail "no erase mode \"$mode\": full or quick" ;;
+esac
+sync
+
+# 3. The kernel forgets the old disk: its cached copies of the disk and of
+# each partition, and the old partitions. The pilot (2026-12-01) read old
+# data back from the cache, and udev switched an old LVM on again from a
+# partition's stale copy while the disk itself was already zero.
+# 3.6.4: an old LVM that came back during the erase is removed with
+# dmsetup (unhold): it held its partition, so --rereadpt failed and the
+# erase stopped at step 5.
+settle() {
+	if [ -z "$t" ]; then
+		sync
+		for d in "$disk" "$disk"?*; do
+			[ -b "$d" ] && blockdev --flushbufs "$d" 2>/dev/null
+		done
+		echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+		lvm_wait
+		command -v vgchange >/dev/null 2>&1 && vgchange -an >/dev/null 2>&1
+	fi
+	unhold
+	lvm_wait
+	unhold
+	[ -z "$t" ] || return 0
+	blockdev --rereadpt "$disk" 2>/dev/null
+	command -v udevadm >/dev/null 2>&1 && udevadm settle
+}
+settle
+
+# 4. Check: the first and the last MiB (and with full, the middle one) read
+# back as zeros. In the pilot (2026-12-01), on Oracle Linux, Ubuntu and
+# Alpine, a read a few seconds after the erase gave old data, though the
+# disk image on the host was zero, and a later read gave zeros. So a MiB
+# that is not zero is read again for up to 30 seconds before the erase
+# fails: data that was not erased stays.
+nonzero() {
+	n=$(dd if="$disk" bs=512 skip="$1" count=2048 2>/dev/null | tr -d '\000' | wc -c | tr -d ' ')
+	[ "$n" != 0 ]
+}
+at="0 $((sectors - 2048))"
+[ "$mode" = full ] && at="$at $((sectors / 2 / 2048 * 2048))"
+if [ -n "$t" ]; then tries=2 pause=0; else tries=10 pause=3; fi
+for s in $at; do
+	i=1
+	while nonzero "$s"; do
+		[ "$i" -lt "$tries" ] || fail "$disk is not zero at sector $s"
+		[ "$i" = 1 ] && say "not zero at sector $s yet: reading it again"
+		sleep "$pause"
+		settle
+		i=$((i + 1))
+	done
+	[ "$i" = 1 ] || say "zero at sector $s after $i reads"
+done
+
+# 5. Nothing holds the disk or a partition now: the installer starts from
+# an empty disk, not from an old volume group that came back
+for h in "$sysdisk"/holders/* "$sysdisk"/$name*/holders/*; do
+	[ -e "$h" ] || continue
+	p=${h%/holders/*}
+	fail "${p##*/} is in use by ${h##*/} again after the erase"
+done
+
+# 6. For the installer: the disk it installs on
+echo "$name" > "${t:-/tmp}/netboot-disk" || fail "cannot write ${t:-/tmp}/netboot-disk"
+say "done"

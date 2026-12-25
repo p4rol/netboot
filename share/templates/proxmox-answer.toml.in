@@ -1,0 +1,30 @@
+# Proxmox VE answer file for @NAME@ (@MAC@), written by netboot install.
+# The installer POSTs its MACs to this server's answer script, which sends this
+# file. The first-boot script, which the installer fetches next, makes
+# the user and does the rest (proxmox-firstboot.sh.in).
+[global]
+keyboard = "@PROXMOX_KEYBOARD@"
+country = "@PROXMOX_COUNTRY@"
+fqdn = "@NAME@.@DOMAIN@"
+mailto = "root@@NAME@.@DOMAIN@"
+timezone = "@TIMEZONE@"
+# The user's bcrypt hash (one password for both); "!" is no password
+root-password-hashed = '@PROXMOX_ROOT_HASH@'
+root-ssh-keys = ["@KEY@"]
+reboot-on-error = false
+
+# The address that DHCP gives, as a static address on vmbr0. No filter:
+# the installer refuses one with from-dhcp (spike P0).
+[network]
+source = "from-dhcp"
+
+# ZFS on the one disk (D24); the installer erases it first
+[disk-setup]
+filesystem = "zfs"
+zfs.raid = "raid0"
+disk-list = ["@PROXMOX_DISK@"]
+
+[first-boot]
+source = "from-url"
+url = "http://@SERVER@/proxmox/hosts/@MAC_HYPHEN@.firstboot.sh"
+ordering = "network-online"

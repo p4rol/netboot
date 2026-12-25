@@ -1,0 +1,4 @@
+@BOOT_CONF_CONSOLE@echo netboot: booting the local disk
+echo To install type boot tftp:bsd.rd
+set device hd0a
+set image /bsd

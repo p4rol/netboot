@@ -1,0 +1,23 @@
+#!ipxe
+# hosts/@MAC_HYPHEN@.ipxe - the install on @NAME@.
+# netboot install wrote it; it goes once httpd has sent it. After the
+# warning come the lines of the installer (netboot's ipxe/@OS@.ipxe.in).
+
+echo
+echo @INTRO@
+echo @INTRO_2@
+prompt --key c --timeout @ARM_TIMEOUT@ Press c within @ARM_SECONDS@ seconds to cancel. && goto cancel ||
+set os-args @OS_ARGS@
+goto install
+
+:cancel
+# reap sees this request in httpd's log and ends the wait at once.
+imgfetch ${base}/hosts/@MAC_HYPHEN@.cancel ||
+echo Cancelled: run netboot install @NAME@ again to install.
+echo Booting from the local disk.
+sleep 3
+# boot.ipxe exits after this script, and embed.ipxe boots the disk.
+exit
+
+:install
+@INSTALLER@
