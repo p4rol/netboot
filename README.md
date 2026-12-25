@@ -86,7 +86,10 @@ command would do, with no change.
 
 ## Install
 
-netboot needs these packages: curl, sequoia-sq, dhcptool and unboundtool.
+netboot needs the packages curl and sequoia-sq, and two tools that each
+have a repository of their own:
+[dhcptool](https://github.com/p4rol/dhcptool) and
+[unboundtool](https://github.com/p4rol/unboundtool).
 
 1. Run `make test`.
 2. Run `doas make install`.
