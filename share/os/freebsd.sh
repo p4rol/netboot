@@ -17,7 +17,7 @@
 # is. FreeBSD hosts boot iPXE, which boots netboot's install image over
 # HTTP as a disk (sanboot). FreeBSD's loader loads the kernel and the
 # image's root into RAM; the image's /etc/installerconfig fetches the
-# host's answer file and runs bsdinstall with it (Phase 17).
+# host's answer file and runs bsdinstall with it.
 
 freebsd_title() { print FreeBSD; }
 freebsd_long_title() { print FreeBSD; }
@@ -25,7 +25,7 @@ freebsd_prefix() { print FREEBSD; }
 freebsd_number() { print 5; }
 freebsd_names() { :; }
 # The release of a version: its major number (15). update goes from 15.1
-# to 15.2; 16 comes beside it with os add (D9).
+# to 15.2; 16 comes beside it with os add.
 freebsd_release() { print -r -- "${1%%.*}"; }
 freebsd_vars() { print VERSION ISO URL SHA256 ANNOUNCE_URL DISTS_URL; }
 freebsd_derive() { :; }

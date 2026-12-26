@@ -15,7 +15,7 @@ export nonInteractive=YES
 # MANIFEST of the install image
 DISTRIBUTIONS="kernel.txz base.txz"
 export BSDINSTALL_DISTSITE=http://@SERVER@/freebsd/@FREEBSD_VERSION@/dists
-# ZFS on the whole disk, for BIOS and UEFI, with 2 GB of swap (D12)
+# ZFS on the whole disk, for BIOS and UEFI, with 2 GB of swap
 export ZFSBOOT_DISKS=$(cat /tmp/netboot-disk)
 export ZFSBOOT_PARTITION_SCHEME=GPT
 export ZFSBOOT_BOOT_TYPE=BIOS+UEFI
@@ -47,7 +47,7 @@ echo '@KEY@' > "$h/.ssh/authorized_keys"
 chmod 600 "$h/.ssh/authorized_keys"
 chown -R @USER@:@USER@ "$h/.ssh"
 
-# doas from FreeBSD's package mirror (D11): the install fails without it.
+# doas from FreeBSD's package mirror: the install fails without it.
 # The package proxy (the server's Squid), if the host has one.
 if [ -n '@PROXY@' ]; then
 	export HTTP_PROXY=@PROXY@ HTTPS_PROXY=@PROXY@

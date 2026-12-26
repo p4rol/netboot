@@ -51,7 +51,7 @@ mkdir -p /mnt/p1
 mount "$p1" /mnt/p1 || fail "cannot mount $p1"
 # OpenWrt's first boot restores this before any service starts
 # (79_move_config, 80_mount_root); its uci-defaults script is the second
-# guard (22.4). The restore keeps each file's owner,
+# guard. The restore keeps each file's owner,
 # which is the user who made the archive (a rehearsal folder is made
 # without root), and dropbear takes root's key file only from root: so
 # root owns all of it.

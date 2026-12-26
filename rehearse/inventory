@@ -1,7 +1,7 @@
 # rehearse/inventory - one rehearsal VM for each OS and firmware
 # NAME		OS	DISK	ERASE
 # The BIOS cases erase quick (the default), the UEFI cases full: the
-# rehearsals keep both ways (D39, 3.7.0). OpenBSD uses no erase, and
+# rehearsals keep both ways (3.7.0). OpenBSD uses no erase, and
 # Proxmox VE has only quick. OpenWrt (3.8.0) installs from Alpine's
 # netboot files: the stage must serve Alpine too.
 nb-openbsd-bios	openbsd	sd0	quick

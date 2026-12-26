@@ -44,7 +44,7 @@ openbsd_derive() {
 openbsd_carrier() { :; }
 
 # ---------------------------------------------------------------------
-# The folder (16.3)
+# The folder
 
 # The files that each folder needs when it serves OpenBSD: its loaders
 openbsd_shared() {
@@ -108,7 +108,7 @@ openbsd_own() {
 		# OpenBSD hosts boot OpenBSD's own loaders, not iPXE: pxeboot gets
 		# no packets through iPXE (rehearsal, 2026-11-30). The newest
 		# version's loaders boot each version's bsd.rd (8.0's boot 7.9:
-		# Phase 12). The name auto_install makes bsd.rd look for its
+		# 2.8.0). The name auto_install makes bsd.rd look for its
 		# response file in www/obsd-FW.
 		t=$ROOT/dl/openbsd/$nv/$NB_OPENBSD_ARCH
 		own_link tftp/openbsd/pxeboot "$t/pxeboot"

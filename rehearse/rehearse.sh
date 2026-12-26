@@ -131,7 +131,7 @@ start() {
 		    die "cannot fetch $f from tftp://$SERVER:6969: is serve-stage running?"
 	done
 	# An armed OpenBSD host of another version than the default boots its
-	# own bsd.rd, tftp/openbsd/VERSION/bsd.rd (Phase 12): fetch the image
+	# own bsd.rd, tftp/openbsd/VERSION/bsd.rd: fetch the image
 	# that its boot.conf names, as QEMU's TFTP server has only these files
 	case $c in
 	nb-openbsd-*)
@@ -160,10 +160,10 @@ start() {
 	mem=6144
 	case $c in nb-ubuntu-*) mem=${NB_UBUNTU_MEM:-16384} ;; esac
 	# Proxmox VE loads its ISO as an initrd: BIOS 6 GB, UEFI 8 GB (5 GB,
-	# and 7 GB with UEFI, failed: spike P0, 2026-12-08)
+	# and 7 GB with UEFI, failed in a test, 2026-12-08)
 	case $c in nb-proxmox-uefi) mem=8192 ;; esac
 	# OpenWrt's carrier, Alpine's live system, writes a 120 MB image
-	# through a pipe: 768 MB worked, 512 MB did not (spike W0); the docs
+	# through a pipe: 768 MB worked, 512 MB did not (a test); the docs
 	# say 1 GB, so the rehearsal uses that
 	case $c in nb-openwrt-*) mem=1024 ;; esac
 	# NB_MEM=MIB: another size, to find the least that an install needs

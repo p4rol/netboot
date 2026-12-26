@@ -89,7 +89,7 @@ oel9_fetch() {
 	say "  extracted:  the DVD tree, $(du -sh "$d" | cut -f1)"
 	oel_drop_dvd "$iso"
 }
-# oel_drop_dvd ISO: the DVD goes once its files are copied out (Phase 14):
+# oel_drop_dvd ISO: the DVD goes once its files are copied out:
 # nothing reads it again, and it is 17 GB (9.9). The tree is the DVD's
 # files; verify checks Oracle's signed checksum file, not the DVD.
 oel_drop_dvd() {
@@ -183,7 +183,7 @@ oel9_iso_vars() { print "ISO SHA256 URL"; }
 oel9_iso_use() { print dvd; }
 oel9_need() { :; }
 oel9_have() { fetched "$ROOT/dl/oel9/$NB_OEL_VERSION" "$NB_OEL_SHA256"; }
-# Not the DVD (Phase 14)
+# Not the DVD
 oel9_downloads() { print "oel9/$NB_OEL_VERSION"; }
 oel9_import_name() {
 	typeset v

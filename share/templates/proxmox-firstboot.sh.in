@@ -7,7 +7,7 @@
 exec >> /root/netboot-firstboot.log 2>&1
 echo "netboot first boot: $(date)"
 
-# The user (D23): the key, the same password as root, sudo with no
+# The user: the key, the same password as root, sudo with no
 # password (as the other OSes), and the web page's Administrator role.
 # The sudo group is in Debian's base; the sudo package comes later.
 useradd -m -s /bin/bash -G sudo '@USER@'
@@ -36,7 +36,7 @@ done
 pveum user add '@USER@@pam'
 pveum acl modify / --users '@USER@@pam' --roles Administrator
 
-# SSH (D30): root by key only; password login only if there is a
+# SSH: root by key only; password login only if there is a
 # password. Debian's sshd_config reads this folder first: its first
 # value of each wins.
 mkdir -p /etc/ssh/sshd_config.d
@@ -47,7 +47,7 @@ mkdir -p /etc/ssh/sshd_config.d
 } > /etc/ssh/sshd_config.d/netboot.conf
 systemctl reload ssh
 
-# The repositories (D26): the enterprise ones off, no-subscription on
+# The repositories: the enterprise ones off, no-subscription on
 for f in /etc/apt/sources.list.d/pve-enterprise.sources \
     /etc/apt/sources.list.d/ceph.sources; do
 	[ -f "$f" ] || continue
@@ -84,7 +84,7 @@ if [ '@UPDATE@' = yes ]; then
 	fi
 fi
 
-# This script has the password's hash in it (D31): its copy goes
+# This script has the password's hash in it: its copy goes
 rm -f /var/lib/proxmox-first-boot/proxmox-first-boot
 
 # The last step: tell the server (netboot watch and hosts). 10 s at most.

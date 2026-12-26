@@ -95,7 +95,7 @@ ubuntu_sent_url() { print -r -- "${1#www/}"; }
 ubuntu_kernel_re() { print '/vmlinuz$'; }
 ubuntu_host_values() {
 	NB_UBUNTU_SOURCE=${H_SOURCE:-ubuntu-server-minimal}
-	# -U (3.5.0): the installer takes security (its default) or all (D19)
+	# -U (3.5.0): the installer takes security (its default) or all
 	NB_UBUNTU_UPDATES=security
 	[ "$NB_UPDATE" != yes ] || NB_UBUNTU_UPDATES=all
 	if [ -n "$H_PROXY" ]; then

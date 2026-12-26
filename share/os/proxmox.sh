@@ -16,7 +16,7 @@
 # reads this file; it is not a command. openbsd.sh says what each function
 # is. Proxmox VE hosts boot iPXE, which loads the installer's kernel and
 # initrd, and then the whole ISO as a second initrd (/proxmox.iso), which
-# the initrd's init mounts (Phase 19). The ISO is
+# the initrd's init mounts. The ISO is
 # the vendor's without boot/, with auto-installer-mode.toml added: that
 # file names the server's answer script, so each folder has its own ISO (its
 # server), made by own_files from the tree that fetch keeps in dl. The
@@ -165,7 +165,7 @@ proxmox_addr_why() { :; }
 # asks its usual questions
 proxmox_by_hand() { :; }
 proxmox_disks() { print "sda, nvme0n1, vda"; }
-# add (19.6, 19.7, D28): the answer file names its disk (there is no
+# add: the answer file names its disk (there is no
 # "first disk"), the installer erases that disk itself (quick), and the
 # web page needs a password. add's own values, which it reads after this.
 proxmox_add_ask() {
@@ -181,7 +181,7 @@ proxmox_answers() {
 	print "cgi/proxmox/hosts/$1.toml www/proxmox/hosts/$1.firstboot.sh"
 }
 # No erase script: Proxmox's installer has no step before it partitions,
-# and erases the disk it is given itself (wipe_disk, 19.7)
+# and erases the disk it is given itself (wipe_disk)
 proxmox_erase_file() { :; }
 proxmox_what() { print "the installer wipes it: a quick erase"; }
 proxmox_render() {
@@ -193,7 +193,7 @@ proxmox_render() {
 proxmox_answer_urls() { print "/proxmox/hosts/$1.firstboot.sh"; }
 # proxmox_sent_url REL: the request in httpd's log that shows REL was
 # fetched. The answer file: the first-boot script that it names, which the
-# installer GETs right after its POST (spike P0, G40).
+# installer GETs right after its POST (a test).
 proxmox_sent_url() {
 	case $1 in
 	cgi/proxmox/hosts/*.toml)

@@ -1,5 +1,19 @@
 # Changes
 
+## 4.1.1 (2026-12-26)
+
+- The comments and tests no longer name the phases, decisions and tests
+  of netboot's development plan, which is not in this repository. The
+  release numbers stay.
+- The sample httpd log lines use the time zone +0000.
+- Some templates have new comments, so their files change too: after
+  `doas make install`, run `doas netboot refresh`.
+- init's last step, which says whether dhcpd.conf has hosts, reads the
+  dhcpd.conf of `-c`, as each other use of dhcptool does. It read
+  /etc/dhcpd.conf.
+- The README shows three screenshots: the home screen, `add` and
+  `watch`. `docs/images/screenshots.sh` makes them on a made-up server.
+
 ## 4.1.0 (2026-12-25)
 
 A test of the guide on a new OpenBSD server found these.

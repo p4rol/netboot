@@ -25,27 +25,17 @@ how to set up the server and use netboot.
 
 `netboot` alone shows where things stand, and what to do next:
 
-```
-$ netboot
-Serves        OpenBSD 8.0, 7.9; Ubuntu 26.04.1
-Checks        all pass
-Hosts         lab10   Ubuntu 26.04.1  waits since 4 Dec 14:02
-              lab4    OpenBSD 8.0     installed 4 Dec 13:29 (2 min)
-Disk          /var: 59% used, 96.9 GB free
-Updates       Ubuntu 26.04.2 is out (as of Mon 7 Dec)
-Next:         start lab10 from the network (often F12),
-              or start it from here: doas netboot wake lab10
-```
+![netboot with no command: the versions it serves, two hosts, the disk, a newer Alpine, and the next step](docs/images/home.svg)
 
 `doas netboot add` sets up a host: its fixed address and boot file in
 dhcpd.conf, its name in unbound, the OS, the disk and the user. Then the
 host installs at its next netboot:
 
-```
-$ doas netboot install lab10
-$ doas netboot wake lab10
-$ netboot watch lab10
-```
+![doas netboot add asks for a new host, shows a summary, and sets it up](docs/images/add.svg)
+
+`netboot watch` follows the install, to the end:
+
+![netboot watch lab10 follows the install of Ubuntu from its first request to SSH](docs/images/watch.svg)
 
 ## Commands
 

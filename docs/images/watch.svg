@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="623" height="262" viewBox="0 0 623 262" role="img">
+<title>netboot&#160;watch&#160;follows&#160;the&#160;install&#160;of&#160;a&#160;host&#160;to&#160;its&#160;end</title>
+<rect width="623" height="262" rx="8" fill="#1f2328"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="40" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="60" cy="17" r="6" fill="#27c93f"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, &quot;Liberation Mono&quot;, monospace" font-size="14" fill="#e6edf3">
+<text x="20" y="52"><tspan fill="#7ee787">$</tspan><tspan font-weight="bold">&#160;netboot&#160;watch&#160;lab10</tspan></text>
+<text x="20" y="71">lab10:&#160;installs&#160;Ubuntu&#160;26.04.1&#160;(UEFI),&#160;erases&#160;the&#160;first&#160;internal&#160;disk</text>
+<text x="20" y="90">&#160;&#160;07:11:59&#160;&#160;got&#160;its&#160;address,&#160;192.168.10.2</text>
+<text x="20" y="109">&#160;&#160;07:12:00&#160;&#160;loaded&#160;its&#160;boot&#160;file</text>
+<text x="20" y="128">&#160;&#160;07:12:02&#160;&#160;started&#160;its&#160;install</text>
+<text x="20" y="147">&#160;&#160;07:12:04&#160;&#160;loaded&#160;the&#160;installer</text>
+<text x="20" y="166">&#160;&#160;07:13:29&#160;&#160;fetched&#160;its&#160;answer&#160;files:&#160;installing</text>
+<text x="20" y="185">&#160;&#160;07:13:41&#160;&#160;erases&#160;its&#160;disk</text>
+<text x="20" y="204">&#160;&#160;07:24:59&#160;&#160;the&#160;install&#160;has&#160;finished:&#160;it&#160;starts&#160;from&#160;its&#160;disk</text>
+<text x="20" y="223">&#160;&#160;07:26:19&#160;&#160;answers&#160;on&#160;SSH:&#160;ssh&#160;alice@lab10</text>
+<text x="20" y="242">Installed&#160;in&#160;13&#160;min.</text>
+</g>
+</svg>

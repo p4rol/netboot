@@ -59,7 +59,7 @@ KEYF=$T/nbsite/alice.pub
 export NB_TMPDIR=$T/tmpd
 mkdir -p $NB_TMPDIR
 # keep OUTPUT: the output of an everyday command, for the test of its words
-# and its width at the end (Phase 15.1)
+# and its width at the end
 keep() { print -r -- "$1" >> $T/everyday.out; }
 ROOT=$T/root
 REH="-c $R/rehearse/dhcpd.conf -i $R/rehearse/inventory"
@@ -75,7 +75,7 @@ for os in openbsd ubuntu oel9 alpine freebsd proxmox openwrt; do
 done
 v=$NB_OPENBSD_VERSION
 D=$ROOT/dl
-# standin OS VERSION: stand-ins for its downloads, as phase 2 lays them out
+# standin OS VERSION: stand-ins for its downloads, as fetch lays them out
 standin() {
 	typeset f o=openbsd/$2/amd64 n=${2%%.*}${2#*.}
 	case $1 in
@@ -227,7 +227,7 @@ for line in "export 'http_proxy=http://192.168.10.1:3128'" "export http_proxy=ht
 done
 doas -C $T/sroot/etc/doas.conf && pass "install.site: doas -C takes the doas.conf with setenv" ||
     fail "install.site: doas -C refuses: $(cat $T/sroot/etc/doas.conf)"
-# 3.5.0 (-U, Phase 18.B): without hosts/NAME.update, no update
+# 3.5.0 (-U): without hosts/NAME.update, no update
 expect "install.site asks the server for the host's update file, past the proxy" \
     "proxy=none -MV -w 10 -o /dev/null http://192.168.10.1/hosts/nb-host.update" "$(cat $T/site/ftp.log)"
 case $(cat $T/site/ftp.log) in
@@ -348,7 +348,7 @@ esac
     [ "$(stat -f %l $P/www/ubuntu/$NB_UBUNTU_VERSION/casper/vmlinuz)" -ge 2 ] &&
     pass "downloads are hard links, not copies" || fail "not hard links"
 # 2.14.0: a host that does not wait to install comes back from boot.ipxe
-# at once, and embed.ipxe boots its disk (G12): its last command is exit,
+# at once, and embed.ipxe boots its disk: its last command is exit,
 # whether the host's script is there or not (iPXE goes on after "||")
 expect "boot.ipxe: a host's own script first" \
     'chain --autofree ${base}/hosts/${netX/mac:hexhyp}.ipxe ||' "$(cat $P/www/boot.ipxe)"
@@ -513,7 +513,7 @@ expect "Alpine host script: its version's folder" "set dir \${base}/alpine/$NB_A
 expect "Alpine host script: the apkovl" "set os-args apkovl=\${base}/alpine/hosts/52-54-00-4e-42-07.apkovl.tar.gz" \
     "$(cat $H/www/hosts/52-54-00-4e-42-07.ipxe)"
 # 3.7.2: Alpine's initramfs takes the port that netbooted, not eth0 (with
-# two ports, spike W0's host fetched no apkovl)
+# two ports, the first test's host fetched no apkovl)
 expect "Alpine host script: the kernel takes the port that netbooted (BOOTIF)" \
     ' ip=dhcp BOOTIF=01-${netX/mac:hexhyp} ' "$(grep '^kernel ' $H/www/hosts/52-54-00-4e-42-07.ipxe)"
 # 3.3.0: a FreeBSD host boots its version's install image as a disk
@@ -644,7 +644,7 @@ done
 grep -rqE '@[A-Z][A-Z0-9_]*@' $W && fail "OpenWrt settings: a placeholder left: $(grep -rE '@[A-Z][A-Z0-9_]*@' $W)" ||
     pass "OpenWrt settings: no placeholder left"
 # The vendor's defaults have a static 192.168.1.1, a DHCP server and RA
-# on lan: on our LAN those would be a second DHCP server (22.4)
+# on lan: on our LAN those would be a second DHCP server
 grep -rq '192\.168\.1\.' $W && fail "OpenWrt settings: the vendor's 192.168.1.x" ||
     pass "OpenWrt settings: not the vendor's 192.168.1.1"
 expect "OpenWrt network: lan by DHCP" "option proto 'dhcp'" "$(cat $W/config/network)"
@@ -681,10 +681,10 @@ expect "first-boot script: the user, with sudo" "useradd -m -s /bin/bash -G sudo
 expect "first-boot script: the user's key" "$(sed -n 1p $KEYF)" "$(cat $PB1)"
 expect "first-boot script: the web page's Administrator role" \
     "pveum acl modify / --users 'alice@pam' --roles Administrator" "$(cat $PB1)"
-expect "first-boot script: root logs in by key only (D30)" "PermitRootLogin prohibit-password" "$(cat $PB1)"
+expect "first-boot script: root logs in by key only" "PermitRootLogin prohibit-password" "$(cat $PB1)"
 expect "first-boot script: no password, so no password login" \
     "[ -n '' ] || echo 'PasswordAuthentication no'" "$(cat $PB1)"
-expect "first-boot script: its copy goes (D31)" "rm -f /var/lib/proxmox-first-boot/proxmox-first-boot" "$(cat $PB1)"
+expect "first-boot script: its copy goes" "rm -f /var/lib/proxmox-first-boot/proxmox-first-boot" "$(cat $PB1)"
 [ "$(tail -2 $PB1 | sed -n 1p)" = "curl -fsS -m 10 --noproxy '*' -o /dev/null 'http://10.0.2.2/done?nb-proxmox-bios' || true" ] &&
     pass "first-boot script: its last step calls home" || fail "first-boot script: its end: $(tail -3 $PB1)"
 grep -qE '@[A-Z][A-Z0-9_]*@' $PB1 && fail "first-boot script: a placeholder left" ||
@@ -717,7 +717,7 @@ expect "user-data: sudo without a password" 'sudo: "ALL=(ALL) NOPASSWD:ALL"' "$(
 # the install
 expect "user-data: late-commands call home, with the host's name" \
     "- sh -c 'curl -fsS -m 10 --noproxy \"*\" -o /dev/null \"http://10.0.2.2/done?nb-ubuntu-bios\" || true'" "$(cat $f)"
-# An older install's LVM on the disk stopped the install (Phase 6 pilot):
+# An older install's LVM on the disk stopped the install (the first pilot install):
 # early-commands run erase.sh before the installer probes the disks, and a
 # failed fetch or erase stops the install (sh of a missing file fails)
 expect "user-data: early-commands" "early-commands:" "$(cat $f)"
@@ -731,7 +731,7 @@ expect "user-data: early-commands fetch and run the host's erase.sh" \
 expect "user-data: the erased disk goes into /autoinstall.yaml" \
     "- 'sh -c ''sed -i \"s|path: /dev/vda|path: /dev/\$(cat /tmp/netboot-disk)|\" /autoinstall.yaml'''" "$(cat $f)"
 # In YAML an unquoted item with ": " starts a mapping: the first version of
-# that line made the whole user-data invalid (validate-answers.sh, Phase 9)
+# that line made the whole user-data invalid (validate-answers.sh)
 [ -z "$(grep '^    - sh ' $f | grep ': ')" ] && pass "user-data: no unquoted early-command has \": \"" ||
     fail "user-data: an unquoted early-command with \": \": $(grep '^    - sh ' $f | grep ': ')"
 expect "user-data: Ubuntu minimized by default" "id: ubuntu-server-minimal" "$(cat $f)"
@@ -953,8 +953,8 @@ E=$H/www/hosts/52-54-00-4e-42-03.erase.sh
 expect "erase.sh: the armed disk" "name=vda" "$(cat $E)"
 expect "erase.sh: quick from the rehearsal inventory" "mode=quick" "$(cat $E)"
 sh -n $E && pass "erase.sh: sh -n" || fail "erase.sh: syntax"
-# The inventory's fourth column. The rehearsals keep both ways (D39,
-# 3.7.0): the BIOS cases quick, the UEFI cases full
+# The inventory's fourth column. The rehearsals keep both ways
+# (3.7.0): the BIOS cases quick, the UEFI cases full
 expect "erase.sh: full from the rehearsal inventory" "mode=full" \
     "$(cat $H/www/hosts/52-54-00-4e-42-04.erase.sh 2>&1)"
 # inv COLUMNS...: the rehearsal inventory, nb-ubuntu-uefi with these
@@ -968,7 +968,7 @@ out=$($N -r $ROOT $REH -i $T/inv-quick arm -y -t $H nb-ubuntu-uefi 2>&1)
 expect "erase.sh: quick from the inventory" "mode=quick" "$(cat $H/www/hosts/52-54-00-4e-42-04.erase.sh 2>&1)"
 out=$($N -r $ROOT $REH -i $T/inv-quick check $H 2>&1)
 expect "check takes the erase column" "passes every check" "$out"
-# 3.7.0: no fourth column is a quick erase (D37; before: full)
+# 3.7.0: no fourth column is a quick erase (before: full)
 inv > $T/inv-none
 out=$($N -r $ROOT $REH -i $T/inv-none arm -y -t $H nb-ubuntu-uefi 2>&1)
 expect "erase.sh: quick when the inventory says nothing" "mode=quick" \
@@ -1226,9 +1226,9 @@ if [ "$(id -u)" != 0 ]; then
 netboot erase: stopped: $FE/disk is not erased" quick
 fi
 
-print "== updates at the end of the install (3.5.0, -U, Phase 18.B)"
+print "== updates at the end of the install (3.5.0, -U)"
 # Without update (no fifth column): Ubuntu's installer takes the security
-# updates, as it does by itself (D19); the others update nothing
+# updates, as it does by itself; the others update nothing
 expect "user-data: the security updates by default" "  updates: security" \
     "$(cat $H/www/ubuntu/hosts/52-54-00-4e-42-03/user-data)"
 [ ! -e $H/www/hosts/nb-openbsd-bios.update ] && pass "OpenBSD: no update file by default" ||
@@ -1277,7 +1277,7 @@ for h in openbsd ubuntu oel9 alpine freebsd; do
 	*) expect "install, update yes: $h says it updates" "  updates:   at the end of the install" "$out" ;;
 	esac
 done
-# Ubuntu: all the updates (D19)
+# Ubuntu: all the updates
 expect "user-data, update yes: all the updates" "  updates: all" \
     "$(cat $H/www/ubuntu/hosts/52-54-00-4e-42-03/user-data)"
 # OpenBSD: install.site is the same for each host: the host's update file
@@ -1453,11 +1453,11 @@ print "== reap"
 # with the host script, before the installer could fetch them.
 L=$T/access.log
 get() {	# get PATH STATUS: an httpd log line
-	print "netboot 10.0.2.15 - - [30/Nov/2026:15:00:00 +0300] \"GET /$1 HTTP/1.1\" $2 120 \"\" \"iPXE/2.0.0\""
+	print "netboot 10.0.2.15 - - [30/Nov/2026:15:00:00 +0000] \"GET /$1 HTTP/1.1\" $2 120 \"\" \"iPXE/2.0.0\""
 }
 reap() { $N -r $ROOT $REH reap -t $H -l $L 2>&1; }
 post() {	# post PATH STATUS: a POST's log line, as Proxmox VE's installer makes
-	print "netboot 10.0.2.15 - - [30/Nov/2026:15:00:00 +0300] \"POST /$1 HTTP/1.1\" $2 1200 \"\" \"ureq/2.12.1\""
+	print "netboot 10.0.2.15 - - [30/Nov/2026:15:00:00 +0000] \"POST /$1 HTTP/1.1\" $2 1200 \"\" \"ureq/2.12.1\""
 }
 U=www/ubuntu/hosts/52-54-00-4e-42-03
 { get hosts/52-54-00-4e-42-01.ipxe 404; get hosts/52-54-00-4e-42-03.ipxe 200; } > $L
@@ -1585,7 +1585,7 @@ out=$($N -r $ROOT $REH reap -t $T/none -l $L 2>&1); st=$?
 out=$($N -r $ROOT $REH check $H 2>&1)
 expect "the tree still passes after reaping" "passes every check" "$out"
 # newsyslog renames access.log to access.log.0 between two reaps. Until
-# Phase 7 (2026-12-01) reap then read only the new log, and missed what
+# On 2026-12-01 reap read only the new log, and missed what
 # came after its last read: a host that never started stayed armed.
 turnover() { mv $L $L.0; get boot.ipxe 200 > $L; }
 reap >/dev/null
@@ -1614,7 +1614,7 @@ expect "reap: re-armed before the turn-over, its install starts" "nb-ubuntu-uefi
 out=$(reap)
 [ -z "$out" ] && pass "reap: after a turn-over, the next reap reads only new lines" || fail "reap after turn-over: $out"
 
-print "== the history and the call home (Phase 15.5, 2.13.0)"
+print "== the history and the call home (2.13.0)"
 # The stage tree's history is its own: the rehearsals stay out of this server's
 HF=$H/.history
 [ -f $HF ] && [ "$(stat -f %Lp $HF)" = 644 ] && pass "history: the stage tree's own, for everyone to read" ||
@@ -1637,7 +1637,7 @@ grep -q 'armed again' $HF && fail "history: arming again is not a step of an ins
 # The call home: GET /done?NAME, from the installer's last step. One from an
 # older install, which the log still holds, does not count.
 getnow() {	# getnow PATH STATUS: an httpd log line of now
-	print "netboot 10.0.2.15 - - [$(date '+%d/%b/%Y:%H:%M:%S') +0300] \"GET /$1 HTTP/1.1\" $2 0 \"\" \"curl/8.0\""
+	print "netboot 10.0.2.15 - - [$(date '+%d/%b/%Y:%H:%M:%S') +0000] \"GET /$1 HTTP/1.1\" $2 0 \"\" \"curl/8.0\""
 }
 get "done?nb-oel9-uefi" 200 >> $L
 reap >/dev/null
@@ -1725,7 +1725,7 @@ print -r -- "$out" | grep -qE '^nb-ubuntu-uefi .* stalled [0-9]+ [A-Z][a-z][a-z]
 # 2026-12-13: "installed (0 s)"). The history has the times of the
 # requests in httpd's log, not the time of the run that saw them
 getat() {	# getat SECONDS PATH STATUS: an httpd log line of that time
-	print "netboot 10.0.2.15 - - [$(date -r $1 '+%d/%b/%Y:%H:%M:%S') +0300] \"GET /$2 HTTP/1.1\" $3 0 \"\" \"curl/8.0\""
+	print "netboot 10.0.2.15 - - [$(date -r $1 '+%d/%b/%Y:%H:%M:%S') +0000] \"GET /$2 HTTP/1.1\" $3 0 \"\" \"curl/8.0\""
 }
 hline() { grep " nb-oel9-uefi $1: " $HF | tail -1 | cut -d' ' -f1-2; }
 hsec() { date -r $1 '+%Y-%m-%d %H:%M:%S'; }
@@ -2172,7 +2172,7 @@ print "$(print other | sha256) *$OWB" > $VSRC/$OWP/sha256sums
 sqsign vendor $VSRC/$OWP/sha256sums $VSRC/$OWP/sha256sums.asc
 vcase "an OpenWrt pin that the signed file lacks" "$OWB: its SHA256 in versions.conf is not in sha256sums"
 
-print "== obtain: the signature first, one line (Phase 14, 2.10.0)"
+print "== obtain: the signature first, one line (2.10.0)"
 # On the server (2026-12-03), init found the bad Oracle signature only after
 # 22.8 GB of downloads, listed each OS twice, and kept Oracle's DVD beside
 # its files. obtain needs root to mount the ISOs, so its functions run
@@ -2391,7 +2391,7 @@ unset VCURL_FULL
 case $out in *"cannot download https://vendor.test/oracle/oel-test.iso"*)
 	fail "obtain, full file system: says cannot download: $out" ;;
 *) pass "obtain: a full file system is not \"cannot download\"" ;; esac
-# 2.11.0 (Phase 15.2): on a terminal, the line changes in place while it
+# 2.11.0: on a terminal, the line changes in place while it
 # runs: the step, and the download's size. NB_PROGRESS=1 draws it without a
 # terminal; the stand-in curl waits 2 s for each file (VCURL_SLEEP).
 cr=$(printf '\r')
@@ -2679,7 +2679,7 @@ refuse "os add openbsd: no signify key for the release" "upgrade the server firs
 mv $K/k81.keep $K/openbsd-81-base.pub
 refuse "update: an OS it does not know" "nosuch is not one of" VN update -n nosuch
 refuse "update needs root, unless -n" "run it as root" VN update ubuntu
-# 2.12.0 (Phase 15.4): update with no OS looks for a newer version of each
+# 2.12.0: update with no OS looks for a newer version of each
 # OS that netboot serves, and keeps what it found for the home screen
 mv $VR/serve $VR/serve.away
 out=$(VN update); st=$?
@@ -2720,7 +2720,7 @@ grep -q '^point_ubuntu=' $UF && fail "update kept a version for Ubuntu after a b
 sqsign vendor $VSRC/SHA256SUMS $VSRC/SHA256SUMS.gpg
 rm $UF
 
-print "== init -n (Phase 11, 2.7.0): a new server"
+print "== init -n (2.7.0): a new server"
 # 4.1.0: init -n checks the room too. A stand-in df, with DF_FREE KB free
 # (96.9 GB by default), so that the room of the test machine does not
 # count; it fails for a folder that is not there, as df does.
@@ -2791,7 +2791,7 @@ expect "init -s: restores first" "would restore the host records" "$out"
 expect "init -s: the restore is step 2" "2. The host records and versions from $T/init.save" "$out"
 expect "init -s: then step 3" "3. The versions to serve" "$out"
 refuse "init -s: a file that is not there" "no file $T/nosuch" VN -r $IR init -n -y -s $T/nosuch
-# Phase 14 (2.10.0): the steps without a gap (the server: 1, then 3); an OS in
+# 2.10.0: the steps without a gap (the server: 1, then 3); an OS in
 # dl already is "already downloaded"; Oracle's DVD goes once its files are
 # copied out, so less is kept than is downloaded
 oiso=$(sed -n 's/^NB_OEL_URL=//p' $VS/versions.d/oel9-9.4.conf)
@@ -2855,12 +2855,13 @@ esac
 EOF
 cat > $T/dhcptool-ie <<'EOF'
 #!/bin/sh
-[ "$1 $2" = "export hosts" ] && printf '%s' "$IE_HOSTS"
+# 4.1.1: the file of -c (DHCPD_CONF), as each call of dhcptool
+[ "$*" = "export -f $IE_CONF hosts" ] && printf '%s' "$IE_HOSTS"
 EOF
 chmod 755 $T/rcctl-ie $T/dhcptool-ie
 ierun() {	# ierun SFILE: init_end, with the stand-ins
-	( RCCTL=$T/rcctl-ie DHCPTOOL=$T/dhcptool-ie IE_DIR=$T/ie
-	  export IE_DIR IE_ENABLED="${IE_ENABLED:-tftpd httpd slowcgi}" IE_DIES="${IE_DIES:-}" IE_HOSTS="${IE_HOSTS:-}"
+	( RCCTL=$T/rcctl-ie DHCPTOOL=$T/dhcptool-ie IE_DIR=$T/ie DHCPD_CONF=$T/ie-dhcpd.conf
+	  export IE_CONF=$T/ie-dhcpd.conf IE_DIR IE_ENABLED="${IE_ENABLED:-tftpd httpd slowcgi}" IE_DIES="${IE_DIES:-}" IE_HOSTS="${IE_HOSTS:-}"
 	  say() { print -r -- "$*"; }
 	  step() { say "5. $*"; }
 	  served_text() { print "netboot now serves: OpenBSD 8.0"; }
@@ -2893,7 +2894,7 @@ expect "init -s: install again" "  - install a host again: doas netboot install 
 case $out in *slowcgi*) fail "init_end: started slowcgi that is not enabled: $out" ;;
 *) pass "init: not slowcgi when it is not enabled" ;; esac
 
-print "== os add -n OS VERSION (Phase 12; 3.0.0: a release beside the others)"
+print "== os add -n OS VERSION (3.0.0: a release beside the others)"
 # The 24.04 series' SHA256SUMS: its newest point release, signed
 cp $VSRC/SHA256SUMS $T/sums.2604 && cp $VSRC/SHA256SUMS.gpg $T/sums.2604.gpg
 {
@@ -3007,7 +3008,7 @@ touch -t 202601010000 $NB_TMPDIR/netboot-init.old $NB_TMPDIR/other.old
 # 584 MB from a stopped os add freebsd)
 mkdir $VR/dl/tmp.old1 $VR/dl/tmp.new1
 touch -t 202601010000 $VR/dl/tmp.old1
-# Phase 14: Oracle's DVD is not in use once its files are copied out
+# Oracle's DVD is not in use once its files are copied out
 print dvd > $VR/dl/iso/oel-test.iso
 out=$(VN clean -n); st=$?
 keep "$out"
@@ -3154,7 +3155,7 @@ out=$(ow_fetch $T/owdl2); st=$?
 rm -rf $T/owsrc $T/owdl $T/owdl2
 
 print "== add and forget"
-# A host in one step (Phase 9): the real dhcptool on a copy of the test
+# A host in one step: the real dhcptool on a copy of the test
 # dhcpd.conf; stand-ins log dhcpd -n, rcctl and unboundtool; the stand-in
 # tcpdump prints a network boot's DHCP request as VM 9101's looked
 # (2026-12-01), with T93 (the firmware) from $ARCH.
@@ -3193,7 +3194,7 @@ expect "add: the MAC in lower case" "52:54:00:aa:bb:01" "$(hostline lab1)"
 [ "$(rec lab1 proxy)" = http://192.168.10.1:3128 ] && pass "add: the server's Squid by default" ||
     fail "add: proxy: $(rec lab1 proxy)"
 # The key itself: its file's name went into the record once, and the
-# answer files had no key (cloud-init schema on an Ubuntu host, Phase 9)
+# answer files had no key (cloud-init schema on an Ubuntu host)
 [ "$(rec lab1 key)" = "$(sed -n 1p $KEYF)" ] &&
     pass "add: the record has the user's key" || fail "add: record key: $(rec lab1 key)"
 [ "$(rec lab1 ubuntu_source)" = ubuntu-server-minimal ] && [ -z "$(rec lab1 password)" ] &&
@@ -3328,7 +3329,7 @@ out=$(NA check $P 2>&1)
 expect "check passes with a host that waits to install by hand" "passes every check" "$out"
 # reap: the script was sent, and netboot's part ends: no answer files,
 # no call home to wait for
-print "netboot 192.168.10.70 - - [05/Dec/2026:10:00:00 +0300] \"GET /hosts/52-54-00-aa-bb-01.ipxe HTTP/1.1\" 200 900 \"\" \"iPXE/2.0.0\"" > $T/hand.log
+print "netboot 192.168.10.70 - - [05/Dec/2026:10:00:00 +0000] \"GET /hosts/52-54-00-aa-bb-01.ipxe HTTP/1.1\" 200 900 \"\" \"iPXE/2.0.0\"" > $T/hand.log
 out=$(NA reap -l $T/hand.log 2>&1)
 expect "reap: an install by hand ends when its script is sent" \
     "lab1 no longer waits to install: its installer started, by hand" "$out"
@@ -3590,7 +3591,7 @@ expect "first boot: /etc/pve never online, said in its log" \
 out=$(NA check $P 2>&1)
 expect "check passes with a Proxmox VE host armed" "passes every check" "$out"
 # 3.8.0: OpenWrt has root only, needs a password (LuCI has no key login),
-# and updates by a new image only (D44, D45)
+# and updates by a new image only
 OW="-n lab21 -m 52:54:00:aa:bb:21 -f bios -o openwrt"
 refuse "add: OpenWrt needs a password, not none" "OpenWrt needs a password" \
     NA add -y $OW -p none -A no
@@ -3683,7 +3684,7 @@ print -r -- "$out" > $T/add-lab4.out
     pass "add: the record from the answers" || fail "add lab4 record: $(cat $ROOT/hosts/lab4 2>&1)"
 # 2.8.2: each numbered question is a column, its default marked (the user,
 # 2026-12-02: one long line was hard to read)
-# 3.7.0: BIOS and quick are the defaults, number 1 in each list (D37)
+# 3.7.0: BIOS and quick are the defaults, number 1 in each list
 for l in "Firmware:" "  1  BIOS (default)" "  2  UEFI" \
     "  3  detect it, from the machine's first network boot" \
     "OS to install:" "  1  Ubuntu        $NB_UBUNTU_VERSION" "  3  Alpine        $NB_ALPINE_VERSION" \
@@ -3714,7 +3715,7 @@ out=$(printf 'lab6\n3\n' | NA add 2>&1); st=$?
     fail "add with ARCH=6: $out"
 ARCH=0.7 DMAC=52:54:00:aa:bb:04
 
-# 3.4.0 (Phase 18.A): an add with questions ends with the same add as one
+# 3.4.0: an add with questions ends with the same add as one
 # command line, with each value as add decided it
 # aline OUT: add's command line in OUT, joined into one line
 aline() {
@@ -3840,7 +3841,7 @@ shift 3
 out=$(NA add "$@" 2>&1); st=$?
 [ $st = 0 ] && [ -n "$(hostline lab17)" ] && pass "add -a auto: the first free address" ||
     fail "add -a auto: exit $st: $out"
-# 3.7.0: Enter at each question is BIOS and a quick erase (D37)
+# 3.7.0: Enter at each question is BIOS and a quick erase
 [ "$(rec lab17 firmware) $(rec lab17 erase)" = "bios quick" ] &&
     expect "add, Enter at each question: the BIOS boot file" "bios/auto_install" "$(hostline lab17)" ||
     fail "add, Enter at each question: record: $(cat $ROOT/hosts/lab17 2>&1)"
@@ -3862,12 +3863,12 @@ esac
     > /dev/null 2>&1
 [ "$(rec lab12 keyfile)" = "$T/my keys/it's.pub" ] && pass "add: a relative key file, the whole path in the record" ||
     fail "add -k relative: keyfile $(rec lab12 keyfile)"
-# 3.5.0 (-U, Phase 18.B): updates at the end of the install
+# 3.5.0 (-U): updates at the end of the install
 [ "$(rec lab12 update)" = no ] && pass "add -y: no update by default, in the record" ||
     fail "add -y: update in the record: $(rec lab12 update)"
 expect "add: the question for updates" \
     "Update the packages at the end of the install (security fixes), y or n [n]: " "$(cat $T/add-lab4.out)"
-expect "add, Ubuntu: its question for updates (D19)" \
+expect "add, Ubuntu: its question for updates" \
     "Update all the packages in the install (n: security fixes only), y or n [n]: " "$(cat $T/add-lab16.out)"
 expect "add, Ubuntu: the summary says the security fixes" \
     "  updates:  the security fixes, in the install (Ubuntu's own)" "$(cat $T/add-lab16.out)"
@@ -3905,7 +3906,7 @@ done
     pass "add's line: its test hosts removed" || fail "add's line: test hosts left"
 
 # Refusals
-# 3.7.0: add -y with no -f takes BIOS (D38; before: "give the firmware")
+# 3.7.0: add -y with no -f takes BIOS (before: "give the firmware")
 out=$(NA add -y -n lab7 -m 52:54:00:aa:bb:07 -o ubuntu -A no 2>&1); st=$?
 [ $st = 0 ] && [ "$(rec lab7 firmware) $(rec lab7 erase)" = "bios quick" ] &&
     expect "add -y with no -f or -e: BIOS and a quick erase" "bios/auto_install" "$(hostline lab7)" ||
@@ -4045,7 +4046,7 @@ out=$(NA forget -r -y lab3 2>&1); st=$?
 [ ! -e $P/tftp/$a3 ] && pass "forget -r disarms OpenBSD too" || fail "forget -r left $P/tftp/$a3"
 expect "forget -r gives unbound the hosts again" "unboundtool import -y" "$(cat $A/log)"
 refuse "forget refuses an unknown host" "has no record" NA forget -y nosuch
-# add -v (Phase 12): only a version that the live tree has
+# add -v: only a version that the live tree has
 refuse "add -v: a version that the live tree lacks" "netboot serves $NB_UBUNTU_VERSION only" \
     NA add -y -n lab20 -m 52:54:00:aa:bb:20 -f bios -o ubuntu -v 24.04.4 -A no
 # 2.8.3: spaces before and after an answer go ("lab1 " was refused,
@@ -4089,7 +4090,7 @@ out=$(NA -r $T/oneos -n add -y -n lab46 -m 52:54:00:aa:bb:46 -f bios -A no 2>&1)
 refuse "add -y, more than one OS served: -o is needed" "OS to install: no answer" \
     NA -n add -y -n lab48 -m 52:54:00:aa:bb:48 -f bios -A no
 rm -r $T/oneos
-# os remove (Phase 11): not while a host record has the OS. 3.8.0: an
+# os remove: not while a host record has the OS. 3.8.0: an
 # OpenWrt host that waits needs Alpine too (its record's carrier= line)
 NA install -y lab21 > /dev/null 2>&1 || fail "install lab21 again"
 refuse "os remove: not Alpine while an OpenWrt host waits" "lab21 lab5 wait to install Alpine $NB_ALPINE_VERSION" \
@@ -4310,7 +4311,7 @@ refuse "check: two versions of one release" "FAIL  two versions of Oracle Linux 
     $N -r $ROOT $PROD check $T/twice
 rm -r $T/twice $T/recs2/oel9-9.8.conf
 
-print "== the OSes that netboot serves (Phase 11, 2.7.0; 3.0.0: its records)"
+print "== the OSes that netboot serves (2.7.0; 3.0.0: its records)"
 $N -r $ROOT build -s $T/recs2 $ROOT/serve > /dev/null 2>&1
 out=$($N -r $ROOT -n fetch 2>&1)
 case $out in *"$NB_ALPINE_NETBOOT_URL"*|*"OpenBSD $NB_OPENBSD_VERSION"*) fail "fetch -n names an OS that netboot does not serve: $out" ;;
@@ -4356,7 +4357,7 @@ refuse "os remove: all that netboot serves" "is all that netboot serves. To star
 mv $T/oel.keep $ROOT/serve/versions/oel9-$NB_OEL_VERSION.conf
 rm -r $ROOT/serve
 
-print "== more than one version of an OS (Phase 12, 2.8.0; 3.0.0: each its own)"
+print "== more than one version of an OS (2.8.0; 3.0.0: each its own)"
 # Each OS in two releases (Oracle Linux has one, 9): the repository's, and
 # Ubuntu 24.04.4 and Alpine 3.23.5 (OpenBSD: 8.0 and 7.9 are the
 # repository's), with stand-in downloads
@@ -4512,7 +4513,7 @@ refuse "install -v: a release that netboot does not serve" \
 NA remove -y lab40 > /dev/null 2>&1
 rm $ROOT/serve
 
-print "== reset (Phase 13, 2.9.0; 3.0.0: 7 parts)"
+print "== reset (2.9.0; 3.0.0: 7 parts)"
 # A netboot folder with each part: what netboot serves, with a host that
 # waits to install and a version served before, the rehearsal folder,
 # downloads, logs, a record; dhcpd, rcctl
@@ -4758,7 +4759,7 @@ chmod a-w $RS/serve
 refuse "refresh needs root" "run it as root" RSN refresh
 chmod u+w $RS/serve
 
-print "== the home screen: netboot with no command (Phase 15.4, 2.12.0)"
+print "== the home screen: netboot with no command (2.12.0)"
 HR=$T/home
 mkdir -p $HR/bin $HR/tmp
 cp -RP $ROOT/dl $HR/dl
@@ -4996,7 +4997,7 @@ expect "home: a long line of OSes breaks between two OSes" \
               Alpine $NB_ALPINE_VERSION, 3.23.8" "$out"
 rm $HR/serve/versions/ubuntu-24.04.5.conf $HR/serve/versions/alpine-3.23.8.conf
 
-print "== watch: an install on the live tree, to its end (Phase 15.5, 2.13.0)"
+print "== watch: an install on the live tree, to its end (2.13.0)"
 # Stand-ins: the daemon log (dhcpd, tftpd), httpd's log, and ssh-keyscan,
 # which answers when KEYSCAN_UP is set
 DL=$HR/daemon.log HL=$HR/logs/access.log
@@ -5016,7 +5017,7 @@ WN() {	# WN ARGS: netboot on the home screen's root, one round of watch
 }
 sl() { print "$(date '+%b %e %H:%M:%S') server $1"; }	# sl TEXT: a syslog line of now
 getip() {	# getip PATH: an httpd log line of now, from pilot's address
-	print "netboot 192.168.10.61 - - [$(date '+%d/%b/%Y:%H:%M:%S') +0300] \"GET /$1 HTTP/1.1\" 200 0 \"\" \"iPXE/2.0.0\""
+	print "netboot 192.168.10.61 - - [$(date '+%d/%b/%Y:%H:%M:%S') +0000] \"GET /$1 HTTP/1.1\" 200 0 \"\" \"iPXE/2.0.0\""
 }
 WN install -y pilot > /dev/null
 t0=$(date +%s)
@@ -5045,7 +5046,7 @@ for f in hosts/52-54-00-4e-42-61.ipxe ubuntu/$NB_UBUNTU_VERSION/casper/vmlinuz \
 	getip $f >> $HL
 done
 # Another host's kernel: not a step of pilot
-print "netboot 192.168.10.99 - - [$(date '+%d/%b/%Y:%H:%M:%S') +0300] \"GET /oel9/9.9/images/pxeboot/vmlinuz HTTP/1.1\" 200 0 \"\" \"iPXE\"" >> $HL
+print "netboot 192.168.10.99 - - [$(date '+%d/%b/%Y:%H:%M:%S') +0000] \"GET /oel9/9.9/images/pxeboot/vmlinuz HTTP/1.1\" 200 0 \"\" \"iPXE\"" >> $HL
 out=$(WN watch pilot)
 keep "$out"
 got=$(print -r -- "$out" | grep -E '^  [0-9:]{8}  ' | cut -c13- | tr '\n' '|')
@@ -5187,7 +5188,7 @@ WNOW=""
 WN cancel -y pilot > /dev/null 2>&1
 WINV=""
 
-print "== the everyday output: plain words, 80 columns (Phase 15.1, 2.11.0)"
+print "== the everyday output: plain words, 80 columns (2.11.0)"
 # What the everyday commands said above (keep): netboot's own words, which
 # the user asked about (tree, promote, armed, extra, in step, default
 # version ...), are not in it, and no line is over 80 columns. A line

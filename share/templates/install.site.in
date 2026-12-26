@@ -35,7 +35,7 @@ n=$(sed -n '1s/\..*//; 1p' /etc/myname)
 # hosts/NAME.update. syspatch takes the running kernel's name for the
 # kernel objects that it patches and for its relink: here the installer's
 # kernel (RAMDISK_CD), so it would patch GENERIC's objects only, and its
-# relink fails (spike U0). So a copy of it runs, with the name of the
+# relink fails (a test). So a copy of it runs, with the name of the
 # kernel that the installer installed (bsd.mp as /bsd leaves /bsd.sp),
 # twice (the second takes what the first left); then the kernel is
 # relinked here, as reorder_kernel does: the first boot runs the patched

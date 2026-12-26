@@ -4,7 +4,7 @@
 # run setup-alpine.
 # BOOTIF: the port that netbooted. Without it, Alpine's initramfs takes
 # eth0, and on a host whose netboot port is another, it fetched no apkovl
-# (spike W0, 2026-12-13).
+# (a test, 2026-12-13).
 set dir ${base}/alpine/@ALPINE_VERSION@
 kernel ${dir}/netboot/vmlinuz-lts initrd=initramfs-lts ip=dhcp BOOTIF=01-${netX/mac:hexhyp} modules=loop,squashfs modloop=${dir}/netboot/modloop-lts alpine_repo=${dir}/apks @CONSOLE_LINUX@ ${os-args}
 initrd --name initramfs-lts ${dir}/netboot/initramfs-lts

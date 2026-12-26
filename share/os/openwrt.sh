@@ -18,7 +18,7 @@
 # netboot files (the newest Alpine that netboot serves: the carrier), whose
 # apkovl erases the disk, writes OpenWrt's image to it, and puts the host's
 # settings on the image's first partition, as sysupgrade.tgz: OpenWrt's
-# first boot restores them before any service starts (Phase 22).
+# first boot restores them before any service starts.
 
 openwrt_title() { print OpenWrt; }
 openwrt_long_title() { print OpenWrt; }
@@ -59,7 +59,7 @@ openwrt_bootfile() { print -r -- "$1/auto_install"; }
 openwrt_addr_why() { :; }
 openwrt_by_hand() { :; }
 openwrt_disks() { print "sda, nvme0n1, vda"; }
-# add (22.6, D44, D45): root only, with a password (LuCI, OpenWrt's web
+# add: root only, with a password (LuCI, OpenWrt's web
 # page, has no key login) and the key (SSH); no updates in place
 openwrt_add_ask() {
 	add_need_pw=1 add_user=root
@@ -107,7 +107,7 @@ openwrt_render() {
 		mkdir -p "$t/cfg/etc/dropbear"
 		print -r -- "$NB_KEY" > "$t/cfg/etc/dropbear/authorized_keys"
 		# Packages through the server's Squid, if the host has it: apk takes
-		# http_proxy and https_proxy from the shell (G62)
+		# http_proxy and https_proxy from the shell
 		if [ -n "$NB_PROXY" ]; then
 			mkdir -p "$t/cfg/etc/profile.d"
 			{
@@ -216,7 +216,7 @@ openwrt_fetch() {
 openwrt_fetch_say() { say "  $NB_OPENWRT_BIOS_URL"; say "  $NB_OPENWRT_UEFI_URL"; }
 
 # OpenWrt's sha256sums, signed in sha256sums.asc by the release key (its
-# usign signature is by a key for snapshot builds: not used, 22.11)
+# usign signature is by a key for snapshot builds: not used)
 openwrt_verify() {
 	typeset i name sum s
 	say "OpenWrt $NB_OPENWRT_VERSION"
@@ -292,7 +292,7 @@ NB_OPENWRT_SUMS_URL=$base/sha256sums"
 openwrt_points() { :; }
 openwrt_point_want() { release openwrt "$1"; }
 # The newest release at OpenWrt: a new series (26.x) is named, not taken
-# (D46: os add openwrt VERSION takes it)
+# (os add openwrt VERSION takes it)
 openwrt_next_release() {
 	openwrt_find > /dev/null
 	print "found=$C_VERSION"

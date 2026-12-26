@@ -93,7 +93,7 @@
 # written when it is installed, and each change is a rename.
 set -u
 # netboot's release: the first heading of CHANGELOG.md (a test checks it)
-VERSION=4.1.0
+VERSION=4.1.1
 # root's crontab gives PATH=/bin:/sbin:/usr/bin:/usr/sbin, without
 # /usr/local/bin, where curl and sq are: the weekly look for newer versions
 # needs them (2.12.0)
@@ -132,7 +132,7 @@ SIGNIFY_KEYS=${NB_SIGNIFY_KEYS:-/etc/signify}
 STAMP=$(date +%Y-%m-%d-%H%M%S)
 OSES="openbsd ubuntu oel9 alpine freebsd proxmox openwrt"	# the OSes that netboot knows
 # The order of the downloads: the signature first where it can be; the
-# Oracle Linux DVDs last (Phase 14)
+# Oracle Linux DVDs last
 FETCH_ORDER="openbsd ubuntu alpine openwrt freebsd proxmox oel9"
 # 3.2.0: what netboot knows of each OS is in SHARE/os/OS.sh, as these
 # functions, OS_NAME (openbsd_title). os/openbsd.sh says what each is.
@@ -165,7 +165,7 @@ for f in $OSES; do
 done
 unset f
 
-# The commands (Phase 15, 2.11.0): the everyday ones, which netboot -h
+# The commands (2.11.0): the everyday ones, which netboot -h
 # shows, and the maintenance ones, which netboot -h all adds
 EVERYDAY="init add install cancel watch wake hosts remove os update undo clean"
 MORE="build check fetch import probe reap refresh reset restore save
@@ -593,7 +593,7 @@ rec_ok() {
 	done
 }
 
-# release OS VERSION: the release of a version (16.2): OpenBSD 8.0, Ubuntu
+# release OS VERSION: the release of a version: OpenBSD 8.0, Ubuntu
 # 26.04, Oracle Linux 9, Alpine 3.25, Proxmox VE 9.3. A host's record
 # names its release.
 release() { ${1}_release "$2"; }
@@ -724,8 +724,8 @@ link() {
 	fi
 }
 
-# place_version DIR OS VERSION: the version's folders in DIR (16.3, steps 3
-# to 5), in its with_version: linked from dl under hidden names (new_dir),
+# place_version DIR OS VERSION: the version's folders in DIR,
+# in its with_version: linked from dl under hidden names (new_dir),
 # checked, then renamed to their names. A version whose folders are there
 # is left as it is: its files never change. Fails, and says which, when a
 # download is missing.
@@ -788,7 +788,7 @@ place_version() {
 dl_path() { ${1}_dl_path "$2" "$3"; }
 
 
-# own_files DIR MODE: netboot's own files in DIR (16.3): boot.ipxe, done,
+# own_files DIR MODE: netboot's own files in DIR: boot.ipxe, done,
 # written,
 # the iPXE boot files and the links to them; for OpenBSD the newest
 # version's loaders and bsd.rd, boot.conf, and each version's site set and
@@ -902,7 +902,7 @@ own_sym() {
 }
 
 
-# serve_sync DIR: make the folder DIR what its records say (16.3): each
+# serve_sync DIR: make the folder DIR what its records say: each
 # version's folders, then netboot's own files, which follow the versions
 # (OpenBSD's loaders, boot.conf). It never removes a version's folders:
 # clean does. Fails when a version cannot be put in place.
@@ -917,7 +917,7 @@ serve_sync() {
 	return $bad
 }
 
-# The folder's lock (16.3): DIR/.lock, a folder (mkdir is atomic) with the
+# The folder's lock: DIR/.lock, a folder (mkdir is atomic) with the
 # pid of its holder. A run waits for it for up to 30 seconds; with try it
 # does not wait. A lock whose holder no longer runs is taken over. The
 # EXIT trap (trap_exit) takes it away.
@@ -963,7 +963,7 @@ fetch_tmp_gone() {
 	FETCH_TMP=""
 }
 
-# changes DIR WORDS: a line in DIR/changes (16.3), for undo: "add OS V",
+# changes DIR WORDS: a line in DIR/changes, for undo: "add OS V",
 # "remove OS V" or "update OS OLD NEW"
 changes() {
 	typeset d=$1
@@ -971,8 +971,8 @@ changes() {
 	print -r -- "$STAMP $*" >> "$d/changes" || die "cannot write $d/changes"
 }
 
-# serve_version DIR FILE: serve the version of the record FILE in DIR
-# (16.3): its folders, then its record (a hidden name, then a rename: only
+# serve_version DIR FILE: serve the version of the record FILE in DIR:
+# its folders, then its record (a hidden name, then a rename: only
 # now is it served), then netboot's own files. Under the lock.
 serve_version() {
 	typeset d=$1 f=$2 n os v
@@ -1095,7 +1095,7 @@ host_settings() {
 	line=$(inventory 2>/dev/null | awk -v n="$1" '$1 == n')
 	[ -n "$line" ] || return 1
 	set -- $line
-	# The OS can name a version: ubuntu@24.04.4 (Phase 12)
+	# The OS can name a version: ubuntu@24.04.4
 	H_OS=${2%%@*} H_DISK=$3 H_ERASE=${4:-quick} H_VERSION=""
 	[ "$2" = "$H_OS" ] || H_VERSION=${2#*@}
 	# The fifth column (3.5.0): update, yes or no
@@ -1172,7 +1172,7 @@ check() {
 		[ -z "$v" ] || [ -n "$(versions_of $v)" ] || bad "$(os_title $os) is" \
 		    "served, but $(os_title $v), whose netboot files it installs from, is not"
 	done
-	# One version of each release (16.2): a host's record names a
+	# One version of each release: a host's record names a
 	# release, and gets the one version of it that is served
 	for os in $OSES; do
 		v=$(for f in $(versions_of $os); do release $os $f; done | sort | uniq -d | sed -n 1p)
@@ -1380,7 +1380,7 @@ boot_why() {
 		print -r -- "an $(os_title $1) host, but its boot file is $2, not $b or $u"
 	fi
 }
-# erase_what ERASE: what install erases, in words (Phase 15.6)
+# erase_what ERASE: what install erases, in words
 erase_what() {
 	case $1 in
 	full) print "all of it: full erase" ;;
@@ -1465,7 +1465,7 @@ arm() {
 	[ -n "$(versions_of $os)" ] || die "$name: netboot does not serve $(os_title $os)" \
 	    "$( [ "${TREE%/}" = "$SERVE" ] || print "in $TREE")" \
 	    "(it serves: $(oses_line)). Add it: doas netboot os add $os"
-	# -v: the record names that version's release from now on (D7)
+	# -v: the record names that version's release from now on
 	if [ -n "$newv" ]; then
 		v=$(point_of $os "$newv") || die "$name: netboot serves no $(os_title $os)" \
 		    "$(release $os "$newv") (it serves $(print $(versions_of $os) | sed 's/ /, /g'))." \
@@ -1546,7 +1546,7 @@ arm() {
 		say "Start the $NB_OS_TITLE installer on $name at its next netboot:"
 		say "  by hand:   no answer file: it asks its usual questions, the disk too"
 	else
-		# What goes, before anything is written (Phase 15.6)
+		# What goes, before anything is written
 		what=$(${os}_what $erase)
 		say "Install $NB_OS_TITLE on $name at its next netboot:"
 		say "  erases:    $where ($what)"
@@ -1715,7 +1715,7 @@ wake_cmd() {
 	wake_host "$1" "$3"
 }
 
-# ---- watch: follow an install as it goes (Phase 15.5, 2.13.0) ----
+# ---- watch: follow an install as it goes (2.13.0) ----
 
 # watch_steps: the steps of W_NAME's install since W_T0KEY, from the daemon
 # log (dhcpd and tftpd, the server's folder only) and httpd's log, as "KEY STEP
@@ -1753,7 +1753,7 @@ watch_steps() {
 		next
 	}
 	{
-		# SERVER CLIENT - - [04/Dec/2026:13:27:43 +0300] "GET PATH HTTP/1.1" ...
+		# SERVER CLIENT - - [04/Dec/2026:13:27:43 +0000] "GET PATH HTTP/1.1" ...
 		split(substr($6, 2), a, /[\/:]/)
 		k = sprintf("%04d%02d%02d%02d%02d%02d", a[3], m[a[2]], a[1], a[4], a[5], a[6])
 		if (k < t0)
@@ -2203,7 +2203,7 @@ ok_tree_version() {
 	print "$v"
 }
 
-# ok_add_os ANSWER: an OS that netboot serves, for add (Phase 11)
+# ok_add_os ANSWER: an OS that netboot serves, for add
 ok_add_os() {
 	typeset o
 	o=$(ok_os "$1") || return 1
@@ -2213,7 +2213,7 @@ ok_add_os() {
 	}
 	print $o
 }
-# The default is number 1 in each list (D37, 3.7.0)
+# The default is number 1 in each list (3.7.0)
 ok_fw() {
 	case $1 in
 	1|bios|BIOS) print bios ;;
@@ -2386,7 +2386,7 @@ update_words() {
 
 # add_line NAME MAC ADDRESS FW OS RELEASE SOURCE DISK ERASE USER KEYFILE
 #     PASSWORD PROXY UPDATE INSTALL: the add that makes such a host, as one
-#     command line at 80 columns (Phase 18.A). ADDRESS "" is auto; UPDATE
+#     command line at 80 columns. ADDRESS "" is auto; UPDATE
 #     "" is no (a record from before 3.5.0). With a password
 #     the line has no -p and no -y: add then asks only for the password and
 #     "Go ahead", and the hash is never shown (the user, 2026-12-07).
@@ -2427,7 +2427,7 @@ add_line() {
 }
 
 # add_show INSTALL: at the end of an add with questions, the same add as
-# one command line (Phase 18.A), from add's own values. INSTALL: -A's value.
+# one command line, from add's own values. INSTALL: -A's value.
 add_show() {
 	[ $YES = 0 ] || return 0
 	say ""
@@ -2442,7 +2442,7 @@ add_show() {
 }
 
 # host_line NAME: the add that makes NAME again, from its record and
-# dhcpd.conf, as one command line (Phase 18.A), with -A no. The key file:
+# dhcpd.conf, as one command line, with -A no. The key file:
 # the record's (3.4.0 and later), or the default, if it has the host's key
 host_line() {
 	typeset n=$1 kf="" k f addr
@@ -2538,7 +2538,7 @@ add() {
 
 	# Firmware, and the MAC with it
 	[ -z "$fw" ] || fw=$(ok_fw "$fw") || die "firmware: \"$fw\" is not bios, uefi or detect"
-	# BIOS by default, also with -y (D38, 3.7.0). A UEFI machine cannot
+	# BIOS by default, also with -y (3.7.0). A UEFI machine cannot
 	# run the BIOS boot file: it erases nothing, and add -f uefi corrects it.
 	# A host that netboots already keeps the firmware of its boot file.
 	if [ -n "$known" ]; then
@@ -2593,8 +2593,8 @@ add() {
 		fi
 	fi
 
-	# Only the OSes that netboot serves (Phase 11), with their usual numbers,
-	# and the versions of each (Phase 12): a column, as the user asked
+	# Only the OSes that netboot serves, with their usual numbers,
+	# and the versions of each: a column, as the user asked
 	# (2026-12-02: one long line was hard to read)
 	set --
 	for v in $(add_oses); do
@@ -2608,10 +2608,10 @@ add() {
 	b=""
 	[ $# != 1 ] || b=${1%% *}
 	choose os ok_add_os "OS to install" "$b" "$@"
-	# The version (Phase 12): asked when netboot serves more than one; the
+	# The version: asked when netboot serves more than one; the
 	# newest is the default answer (3.0.0: none is a default version).
 	# -v takes a version or its release. The record keeps the release
-	# (26.04): an update of the release reaches the host too (16.2).
+	# (26.04): an update of the release reaches the host too.
 	VERS_LIST=$(print $(versions_of $os)) VERS_OS=$os
 	if [ -n "$ver" ]; then
 		b=$(ok_tree_version "$ver") || die "$(os_title $os) $ver:" \
@@ -2693,7 +2693,7 @@ add() {
 	esac
 
 	# A password: kept only as its bcrypt hash
-	# Proxmox VE needs one: its web page has no key login (D28)
+	# Proxmox VE needs one: its web page has no key login
 	case $add_need_pw.$pw in
 	1.none) die "$(os_title $os) needs a password: its web page has no" \
 	    "key login" ;;
@@ -2747,9 +2747,9 @@ add() {
 	1) proxy="" ;;
 	*) die "proxy: yes or no, not \"$proxy\"" ;;
 	esac
-	# Updates at the end of the install (3.5.0, Phase 18.B). Ubuntu's
-	# installer always takes the security fixes: yes is all (D19).
-	# OpenWrt: none (D45), and no question
+	# Updates at the end of the install (3.5.0). Ubuntu's
+	# installer always takes the security fixes: yes is all.
+	# OpenWrt: none, and no question
 	if [ -n "$add_no_update" ]; then
 		if [ -n "$update" ]; then
 			yesno "$update"
@@ -3140,7 +3140,7 @@ hosts_table() {
 	[ $private = 0 ] || say "(Only root can read the host records: doas netboot hosts shows each OS.)"
 }
 
-# ---- The home screen: netboot with no command (Phase 15.4, 2.12.0) ----
+# ---- The home screen: netboot with no command (2.12.0) ----
 # Where things stand, in rows, and the next step. It needs no root and no
 # network: it reads ROOT/serve, dhcpd.conf (dhcptool), rcctl, df and
 # ROOT/updates.
@@ -3550,7 +3550,7 @@ reap() {
 	# From cron, before the first folder or log: nothing to do.
 	[ -f "$TREE/.netboot-env" ] && [ -f "$LOG" ] || return 0
 	tree_env "$TREE"
-	# Another run changes the folder now: this minute is skipped (16.3)
+	# Another run changes the folder now: this minute is skipped
 	[ $DRYRUN = 1 ] || lock "$TREE" try || return 0
 	ino=$(stat -f %i "$LOG") size=$(stat -f %z "$LOG")
 	if [ -f "$TREE/.reap" ]; then
@@ -3739,7 +3739,7 @@ reap_installs() {
 	done
 }
 
-# ---- The history of the installs (Phase 15.5, 2.13.0) ----
+# ---- The history of the installs (2.13.0) ----
 # One line for each step of each install: "2026-12-04 10:03:40 lab10
 # installing: it fetched its answer files". All can read it: names, OSes
 # and times, no secret. the server's is ROOT/history; another folder's (the
@@ -3822,7 +3822,7 @@ hwhen() {
 }
 
 # log_time LINE: the time of an httpd log line ("[04/Dec/2026:13:27:43
-# +0300]"), in seconds
+# +0000]"), in seconds
 log_time() {
 	date -j -f '%d/%b/%Y:%H:%M:%S' \
 	    "$(print -r -- "$1" | sed -n 's/^[^[]*\[\([^] ]*\).*/\1/p')" +%s 2>/dev/null
@@ -4247,7 +4247,7 @@ verify() {
 	[ $VBAD = 0 ]
 }
 
-# obtain OS: download and check the OS's version in use (Phase 14), on one
+# obtain OS: download and check the OS's version in use, on one
 # line that says what it does while it does it (2.10.1: the user asked what
 # "ISO, signed by Ubuntu  3.0 GB" meant, shown only at the end):
 #   Ubuntu 26.04.1: downloading and checking, please wait... done.
@@ -4256,7 +4256,7 @@ verify() {
 # signify, in the download. Alpine signs the image: after the download.
 # When a step fails: FAILED, and why. The caller sets VT and DL.
 # On a terminal (or NB_PROGRESS=1), the line changes in place while it
-# runs (Phase 15.2): the steps write what they do to STAGE_FILE, and a
+# runs: the steps write what they do to STAGE_FILE, and a
 # loop in the background draws it every 2 seconds:
 #   Oracle Linux 9.9: downloading 6.2 of 17.1 GB, 48 MB/s, about 4 min left
 # The work stays in the foreground, so that Ctrl-C stops it, not only the
@@ -4383,7 +4383,7 @@ obtain_file() {
 }
 
 # ---------------------------------------------------------------------
-# New versions: update and import (Phase 10).
+# New versions: update and import.
 # An OS_find function (os/OS.sh) finds a version at the vendor and checks its
 # signature (Alpine: the image's, after the download). It sets C_VERSION,
 # C_NEED (bytes on ROOT's file system: downloads and what fetch takes out; 0 if the
@@ -4505,7 +4505,7 @@ iso_found() {
 # os_need OS: C_DOWNLOAD and C_NEED (bytes) for the OS's version in use,
 # and C_FOUND, the ISO images that are found and need no download.
 # OS_need adds what does not come in an ISO image.
-# C_KEEP: what stays on ROOT (Phase 14: not Oracle's DVD, which goes once
+# C_KEEP: what stays on ROOT (not Oracle's DVD, which goes once
 # its files are copied out); C_NEED is the most room needed on the way.
 # C_HAVE=1: the version is in dl already, complete.
 C_FOUND=""
@@ -4676,7 +4676,7 @@ os_cmd() {
 # os_add OS [VERSION]: with no VERSION, the repository's newest version of
 # an OS that netboot does not serve. With one: the repository's record of
 # it, else the vendor's (OS_find, with its signature). One version of each
-# release (16.2): a newer point release comes with update.
+# release: a newer point release comes with update.
 os_add() {
 	typeset os=$1 want=$2 title cur f v d n k h found="" others c
 	title=$(os_title $os)
@@ -5045,7 +5045,7 @@ init() {
 	# logs: httpd's logdir (examples/httpd.conf). httpd does not start
 	# without it (4.1.0: nothing made it)
 	mkdir -p "$DL/iso" "$ROOT/logs" || die "cannot make $DL and $ROOT/logs"
-	# Each version on one line (Phase 14): the signature first where it
+	# Each version on one line: the signature first where it
 	# can be; the Oracle Linux DVDs last
 	for os in $FETCH_ORDER; do
 		for v in $(rec_versions "$VT/chosen" $os); do
@@ -5106,8 +5106,8 @@ init_end() {
 	say ""
 	say "Netboot is set up. What is left:"
 	# 4.1.0: only when dhcpd.conf has hosts: with none, unboundtool import
-	# stops (exit 1)
-	if [ -n "$("$DHCPTOOL" export hosts 2>/dev/null)" ]; then
+	# stops (exit 1). 4.1.1: the dhcpd.conf of -c, as each dhcptool call
+	if [ -n "$("$DHCPTOOL" export -f "$DHCPD_CONF" hosts 2>/dev/null)" ]; then
 		say "  - unbound's names of the LAN's hosts:"
 		say "      dhcptool export hosts | doas unboundtool import"
 	fi
@@ -5133,7 +5133,7 @@ update_opts() {
 }
 
 # update_point OS OLD: what a find_ found (C_VERSION, C_LINES), as the new
-# point release of OLD's release (16.2, D2): say it, ask, download and
+# point release of OLD's release: say it, ask, download and
 # check it, and serve it in place of OLD, which goes to versions.old for
 # undo. A host that waits to install keeps OLD. 1 when the answer is no.
 update_point() {
@@ -5187,7 +5187,7 @@ update_point() {
 # update [-ny] [OS [VERSION]]: no OS: look for newer versions (update_look).
 # OS: the newest point release of each release of OS that netboot serves;
 # VERSION: that point release. A new release comes beside the others with
-# os add (D2): update stays within a release.
+# os add: update stays within a release.
 update() {
 	typeset os v w
 	update_opts "$@"
@@ -5246,7 +5246,7 @@ look_why() {
 	print -r -- "${why:-no reason given}"
 }
 
-# update_look: update with no OS (Phase 15.4, 2.12.0; 3.0.0: 16.2): look
+# update_look: update with no OS (2.12.0; 3.0.0): look
 # at each vendor for a newer point release of each release that the server
 # serves, and for a new release, as update OS does (with the signature
 # where the vendor signs its list), and say which are out. Only the
@@ -5391,7 +5391,7 @@ import() {
 	update_point $os $old
 }
 
-# versions [-l] | -p [DIR]: the versions that netboot serves (16.6). -l:
+# versions [-l] | -p [DIR]: the versions that netboot serves. -l:
 # each version, served or not, in the repository or not, and how many host
 # records name its release. -p: the server's records, each after a line with
 # its name; -p DIR writes them into DIR (the repository's
@@ -5547,7 +5547,7 @@ undo_needs() {
 	esac
 }
 
-# prune_list: into VT/prune, what clean removes (16.5): the versions of
+# prune_list: into VT/prune, what clean removes: the versions of
 # versions.old that nothing needs (VT/gone: "OS VERSION"), the downloads
 # that no version that stays uses, and what stopped runs left (version
 # folders without a record, hidden files and folders, folders in /tmp).
@@ -5669,7 +5669,7 @@ prune() {
 	prune_remove
 }
 
-# reset [-any]: take netboot back, part by part (Phase 13). It asks for
+# reset [-any]: take netboot back, part by part. It asks for
 # each part, from the least to the most drastic; -a chooses every part;
 # then you type "reset". -ay: no question. -n: only show.
 SAVE_DIR=${NB_SAVE_DIR:-/root}	# where reset keeps the records (tests: another)
@@ -5862,8 +5862,8 @@ reset() {
 	}
 }
 
-# undo [-ny]: take back the last change of the versions that netboot serves
-# (16.5), the last line of ROOT/serve/changes: an add (taken out), a remove
+# undo [-ny]: take back the last change of the versions that netboot serves:
+# the last line of ROOT/serve/changes: an add (taken out), a remove
 # (served again), an update (the old point release served again). It
 # writes the line of what it did, so undo again makes the change again.
 # Refused when clean has removed the files it needs, or a host waits with
@@ -5933,7 +5933,7 @@ undo() {
 	say "(netboot undo again makes the change again.)"
 }
 
-# refresh [-n]: netboot's own files in ROOT/serve, made again (16.3):
+# refresh [-n]: netboot's own files in ROOT/serve, made again:
 # those that differ from the ones served are put in place, each by a
 # rename. Run it after a new netboot is installed.
 refresh() {

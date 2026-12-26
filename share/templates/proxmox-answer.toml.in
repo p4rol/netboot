@@ -14,11 +14,11 @@ root-ssh-keys = ["@KEY@"]
 reboot-on-error = false
 
 # The address that DHCP gives, as a static address on vmbr0. No filter:
-# the installer refuses one with from-dhcp (spike P0).
+# the installer refuses one with from-dhcp (a test).
 [network]
 source = "from-dhcp"
 
-# ZFS on the one disk (D24); the installer erases it first
+# ZFS on the one disk; the installer erases it first
 [disk-setup]
 filesystem = "zfs"
 zfs.raid = "raid0"

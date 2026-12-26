@@ -43,6 +43,16 @@ count.
 
 Each change gets a test that fails without the change.
 
+## Screenshots
+
+`docs/images/screenshots.sh` makes the three screenshots in the README.
+It runs this directory's netboot in a tmux pane on a made-up server in a
+temporary folder: its settings, dhcpd.conf, leases, logs, and stand-ins
+for the downloads, rcctl, dhcpd and unboundtool. The machine's own files
+and services are never read or changed, and nothing is downloaded. It
+needs dhcptool. Run it on OpenBSD, from the top directory. Run it again
+when the output of the home screen, `add` or `watch` changes.
+
 ## A version by hand
 
 os add finds a version at the vendor. To add one to netboot's own list:
