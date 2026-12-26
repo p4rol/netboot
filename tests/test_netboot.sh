@@ -1791,6 +1791,9 @@ tftp://*) d=tftp ;;
 esac
 p=${u#*://}
 p=${p#*/}
+# 4.1.0: with http_proxy, only --noproxy reaches the server (the proxy
+# cannot: 503)
+case " $* " in *" --noproxy "*) ;; *) [ -z "${http_proxy:-}" ] || exit 22 ;; esac
 cat "$CURL_TREE/$d/$p"
 EOF
 chmod 755 $T/bin/curl
@@ -1815,6 +1818,11 @@ cp -RP $ROOT/serve $T/served && rm $T/served/www/boot.ipxe
 export CURL_TREE=$T/served
 out=$(PATH=$T/bin:$PATH $N -r $ROOT $PROD probe -l 2>&1); rc=$?
 [ $rc = 1 ] && expect "probe -l fails when the server lacks a file" "FAIL  http://192.168.10.1/boot.ipxe" "$out" || fail "probe -l missing file: exit $rc: $out"
+# 4.1.0: a server that netboot installed has the package proxy in
+# doas.conf (http_proxy). probe of its own address went through it: 503.
+export CURL_TREE=$ROOT/serve
+out=$(http_proxy=http://192.0.2.1:3128 PATH=$T/bin:$PATH $N -r $ROOT $PROD probe -l 2>&1); rc=$?
+[ $rc = 0 ] && expect "probe -l does not use http_proxy" "0 failed" "$out" || fail "probe -l with http_proxy: exit $rc: $out"
 rm -r $ROOT/serve $T/served
 # 2.12.0: without a command, the home screen (exit 0), not the usage
 out=$($N -r $T/nothing 2>&1); st=$?
@@ -2036,6 +2044,8 @@ while [ $# -gt 0 ]; do
 done
 echo "$url" >> "$VCURL_LOG"
 [ -z "${VCURL_SLEEP:-}" ] || sleep "$VCURL_SLEEP"
+# 4.1.0: a full file system for the file VCURL_FULL: curl's exit 23
+case $url in */"${VCURL_FULL:-//}") exit 23 ;; esac
 name=${url##*/}
 if [ -f "$VSRC/${url#*://*/}" ]; then
 	name=${url#*://*/}
@@ -2056,7 +2066,7 @@ export VSRC VCURL_LOG=$T/vcurl.log
 vfresh() { rm -rf $VSRC && cp -R $T/vgood $VSRC; }
 VN() {	# VN ARGS: netboot ARGS on the test share and root
 	env NB_SHARE=$VS NB_CONF=$T/vsite/netboot.conf NB_SIGNIFY_KEYS=$K \
-	    NB_SQ=${VSQ:-sq} PATH=$T/vbin:$PATH $N -r $VR "$@" 2>&1
+	    NB_SQ=${VSQ:-sq} NB_DF=${VDF:-df} PATH=$T/vbin:$PATH $N -r $VR "$@" 2>&1
 }
 # Without sq. Only in $(...), so that VSQ is not kept
 VNnosq() { VSQ=/nonexistent/sq; VN "$@"; }
@@ -2370,6 +2380,17 @@ rm $VSRC/oel-test.iso
 out=$(obrun oel9); st=$?
 [ $st = 1 ] && expect "obtain: a failed download says why" "cannot download https://vendor.test/oracle/oel-test.iso" "$out" ||
     fail "obtain, no DVD: exit $st: $out"
+# 4.1.0: a download that cannot be written (a full /var, on a new server)
+# said "cannot download"
+obfresh
+export VCURL_FULL=oel-test.iso
+out=$(obrun oel9); st=$?
+unset VCURL_FULL
+[ $st = 1 ] && expect "obtain: a full file system says so" "cannot write oel-test.iso: is " "$out" ||
+    fail "obtain, full file system: exit $st: $out"
+case $out in *"cannot download https://vendor.test/oracle/oel-test.iso"*)
+	fail "obtain, full file system: says cannot download: $out" ;;
+*) pass "obtain: a full file system is not \"cannot download\"" ;; esac
 # 2.11.0 (Phase 15.2): on a terminal, the line changes in place while it
 # runs: the step, and the download's size. NB_PROGRESS=1 draws it without a
 # terminal; the stand-in curl waits 2 s for each file (VCURL_SLEEP).
@@ -2700,6 +2721,18 @@ sqsign vendor $VSRC/SHA256SUMS $VSRC/SHA256SUMS.gpg
 rm $UF
 
 print "== init -n (Phase 11, 2.7.0): a new server"
+# 4.1.0: init -n checks the room too. A stand-in df, with DF_FREE KB free
+# (96.9 GB by default), so that the room of the test machine does not
+# count; it fails for a folder that is not there, as df does.
+cat > $T/df-room <<'EOF'
+#!/bin/sh
+for a; do :; done
+[ -d "$a" ] || { echo "df: $a: No such file or directory" >&2; exit 1; }
+echo "Filesystem  1024-blocks       Used   Available Capacity Mounted on"
+echo "/dev/sd0e        831488      48000   ${DF_FREE:-94608828}     6%    /var"
+EOF
+chmod 755 $T/df-room
+VDF=$T/df-room
 # A root with no serve folder, and the user's ISO store with Alpine's image
 IR=$T/initroot
 mkdir -p $IR $T/isos
@@ -2790,6 +2823,75 @@ refuse "init: OpenWrt without Alpine" \
 out=$(printf 'n\nn\nn\ny\nn\nn\ny\n' | VN -r $IR init -n 2>&1); st=$?
 [ $st = 0 ] && print -r -- "$out" | grep -qE '^    OpenWrt        [0-9.]+$' &&
     pass "init: OpenWrt with Alpine" || fail "init: OpenWrt with Alpine: exit $st: $out"
+
+print "== init on a new server (4.1.0, a test of the guide)"
+# No folder of NB_ROOT yet: init measured nothing, so it did not check the
+# room, and filled /var. Now: the folder above it.
+mkdir -p $T/newsrv
+VNdf() { (export DF_FREE; VN "$@"); }
+DF_FREE=783488
+refuse "init: too little room on a new server stops it" "not enough space for $T/newsrv/netboot" \
+    VNdf -r $T/newsrv/netboot init -n -y
+refuse "init: says what to do when there is too little room" "or set NB_ROOT in $T/vsite/netboot.conf" \
+    VNdf -r $T/newsrv/netboot init -n -y
+[ ! -e $T/newsrv/netboot ] && pass "init: too little room changes nothing" || fail "init, too little room, made $T/newsrv/netboot"
+DF_FREE=94608828
+out=$(VNdf -r $T/newsrv/netboot init -n -y); st=$?
+[ $st = 0 ] && expect "init: the room of the folder above NB_ROOT" "with 96.9 GB free." "$out" ||
+    fail "init on a new server, room: exit $st: $out"
+unset DF_FREE
+# init_end: init needs root, so its end runs alone here, with stand-ins
+IEF=$(fns init_end)
+case $IEF in *"init_end() {"*) pass "found init_end in netboot" ;; *) fail "no init_end in netboot" ;; esac
+cat > $T/rcctl-ie <<'EOF'
+#!/bin/sh
+# IE_ENABLED: the enabled services; IE_DIES: one that stops when it starts
+case $1 in
+check) [ -f "$IE_DIR/$2" ] ;;
+get) case " $IE_ENABLED " in *" $2 "*) exit 0 ;; esac; exit 1 ;;
+start|restart) echo "$1 $2" >> "$IE_DIR/log"
+	case " $IE_DIES " in *" $2 "*) rm -f "$IE_DIR/$2" ;; *) : > "$IE_DIR/$2" ;; esac ;;
+esac
+EOF
+cat > $T/dhcptool-ie <<'EOF'
+#!/bin/sh
+[ "$1 $2" = "export hosts" ] && printf '%s' "$IE_HOSTS"
+EOF
+chmod 755 $T/rcctl-ie $T/dhcptool-ie
+ierun() {	# ierun SFILE: init_end, with the stand-ins
+	( RCCTL=$T/rcctl-ie DHCPTOOL=$T/dhcptool-ie IE_DIR=$T/ie
+	  export IE_DIR IE_ENABLED="${IE_ENABLED:-tftpd httpd slowcgi}" IE_DIES="${IE_DIES:-}" IE_HOSTS="${IE_HOSTS:-}"
+	  say() { print -r -- "$*"; }
+	  step() { say "5. $*"; }
+	  served_text() { print "netboot now serves: OpenBSD 8.0"; }
+	  check_server() { [ -z "${IE_FAIL:-}" ] || { print "FAIL  httpd does not run"; return 1; }; }
+	  eval "$IEF"
+	  init_end "$1" ) 2>&1
+}
+rm -rf $T/ie && mkdir $T/ie
+out=$(ierun ""); st=$?
+[ $st = 0 ] && expect "init: starts slowcgi too" "  started:    slowcgi" "$out" || fail "init_end: exit $st: $out"
+expect "init: started, as before" "  started:    httpd" "$out"
+expect "init: set up, when the check passes" "Netboot is set up. What is left:" "$out"
+case $out in *unboundtool*) fail "init: the unbound step with no hosts in dhcpd.conf: $out" ;;
+*) pass "init: no unbound step when dhcpd.conf has no hosts" ;; esac
+expect "init: then add" "  - make each host netboot: doas netboot add" "$out"
+# Running: restarted. httpd stops just after it starts (no logdir, on the
+# new server): not "started"
+rm -f $T/ie/httpd
+out=$(IE_DIES=httpd IE_FAIL=1 IE_HOSTS="lab1 192.0.2.10" ierun ""); st=$?
+[ $st = 1 ] && expect "init: a failed check exits 1" "Netboot serves, but the check failed." "$out" ||
+    fail "init_end, failed check: exit $st: $out"
+expect "init: a service that is running is restarted" "  restarted:  tftpd" "$out"
+expect "init: a service that stops at once is named" "  not running: httpd: see /var/log/daemon, then doas rcctl start httpd" "$out"
+case $out in *"started:    httpd"*|*"Netboot is set up"*) fail "init_end: httpd that stopped, as set up: $out" ;;
+*) pass "init: not \"set up\" when the check fails" ;; esac
+rm -f $T/ie/tftpd $T/ie/slowcgi
+out=$(IE_ENABLED="tftpd httpd" IE_HOSTS="lab1 192.0.2.10" ierun $T/init.save); st=$?
+expect "init: the unbound step when dhcpd.conf has hosts" "      dhcptool export hosts | doas unboundtool import" "$out"
+expect "init -s: install again" "  - install a host again: doas netboot install NAME" "$out"
+case $out in *slowcgi*) fail "init_end: started slowcgi that is not enabled: $out" ;;
+*) pass "init: not slowcgi when it is not enabled" ;; esac
 
 print "== os add -n OS VERSION (Phase 12; 3.0.0: a release beside the others)"
 # The 24.04 series' SHA256SUMS: its newest point release, signed
@@ -4702,6 +4804,18 @@ keep "$out"
     fail "home, nothing served: exit $st: $out"
 expect "home, nothing served: the disk" "Disk          /var: 59% used, 96.9 GB free" "$out"
 expect "home, nothing served: Next is init" "Next:         set up netboot: doas netboot init" "$out"
+# 4.1.0: a folder above ROOT that this user cannot open (/usr/obj is 770)
+# said "nothing yet", and that init was next
+if [ "$(id -u)" != 0 ]; then
+	mkdir -p $T/locked/netboot && chmod 000 $T/locked
+	out=$(env NB_RCCTL=$HR/bin/rcctl NB_DF=$HR/bin/df NB_PS=$HR/bin/ps NB_TMPDIR=$HR/tmp \
+	    $N -r $T/locked/netboot -c $HR/dhcpd.conf -i $T/inventory 2>&1); st=$?
+	chmod 755 $T/locked
+	[ $st = 0 ] && expect "home: a folder that the user cannot open" \
+	    "Serves        not known: this user cannot open $T/locked" "$out" || fail "home, locked folder: exit $st: $out"
+	case $out in *"netboot init"*) fail "home, locked folder: init is next: $out" ;;
+	*) pass "home: a folder that the user cannot open: not init" ;; esac
+fi
 $N -r $HR build $HR/serve > /dev/null 2>&1
 out=$(HN); st=$?
 keep "$out"
@@ -4765,7 +4879,24 @@ expect "home: nothing newer" "Updates       none: each OS is at its newest versi
 out=$(DF_FREE=20000000 DF_USED=91 HN)
 keep "$out"
 expect "home: little room" "Disk          /var: 91% used, 20.5 GB free: too little for some new versions" "$out"
+# Downloads that no version uses: clean removes them
 expect "home: Next makes room" "Next:         make room: doas netboot clean" "$out"
+# 4.1.0: clean only when it has something to remove (a new server with
+# little room was told to clean). What clean would remove, aside: then
+# nothing is next (a host has a record, nothing was left over).
+mkdir $T/aside
+HN clean -n | sed -n 's/^  [0-9.]*[KMG]*[[:space:]]*//p' > $T/aside.list
+n=0
+while read p; do n=$((n + 1)); mv "$p" $T/aside/$n; done < $T/aside.list
+out=$(DF_FREE=20000000 DF_USED=91 HN)
+[ -s $T/aside.list ] && expect "home: little room, nothing to clean: the disk" "too little for some new versions" "$out" ||
+    fail "home: clean -n listed nothing: $(HN clean -n)"
+case $out in *"Next:"*) fail "home: little room, nothing to clean, and a Next: $out
+clean -n: $(HN clean -n)" ;;
+*) pass "home: little room, nothing to clean: Next does not clean" ;; esac
+n=0
+while read p; do n=$((n + 1)); mv $T/aside/$n "$p"; done < $T/aside.list
+rmdir $T/aside
 # What stopped runs left; not a download, or a folder, of a run that goes on
 print part > $HR/dl/iso/x.iso.part
 touch -t 202601010000 $HR/dl/iso/x.iso.part
@@ -5201,6 +5332,15 @@ out=$(SN hosts lab30); st=$?
 [ $st = 0 ] && pass "site file: a whole path for NB_KEY_FILE" || fail "site file: whole key path: exit $st: $out"
 s2 "NB_ROOT=$ROOT" "NB_KEY_FILE=keys/none.pub"
 expect "site file: a missing key file is named" "no key file $S2/keys/none.pub" "$(SN hosts)"
+# 4.1.0: a key that only root could read (doas cp keeps mode 600) said
+# "does not hold an ssh public key" to a user
+if [ "$(id -u)" != 0 ]; then
+	s2 "NB_ROOT=$ROOT"
+	chmod 600 $S2/keys/k.pub && chmod u-r $S2/keys/k.pub
+	expect "site file: a key that cannot be read says so" \
+	    "cannot read $S2/keys/k.pub: it is a public key, so all can read it: doas chmod 644 $S2/keys/k.pub" "$(SN hosts)"
+	chmod 644 $S2/keys/k.pub
+fi
 # Each required setting, missing: netboot stops and names it
 for v in NB_USER NB_KEY_FILE NB_LAN_IF NB_SERVER_PRODUCTION; do
 	s2 "NB_ROOT=$ROOT"

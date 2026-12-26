@@ -93,7 +93,7 @@
 # written when it is installed, and each change is a rename.
 set -u
 # netboot's release: the first heading of CHANGELOG.md (a test checks it)
-VERSION=4.0.0
+VERSION=4.1.0
 # root's crontab gives PATH=/bin:/sbin:/usr/bin:/usr/sbin, without
 # /usr/local/bin, where curl and sq are: the weekly look for newer versions
 # needs them (2.12.0)
@@ -427,6 +427,10 @@ load_conf() {
 	*) KEY_FILE=$SITE/$NB_KEY_FILE ;;
 	esac
 	[ -f "$KEY_FILE" ] || die "no key file $KEY_FILE (NB_KEY_FILE in $SITE_CONF)"
+	# 4.1.0: a key that only root could read said "does not hold an ssh
+	# public key" to a user
+	[ -r "$KEY_FILE" ] || die "cannot read $KEY_FILE: it is a public key," \
+	    "so all can read it: doas chmod 644 $KEY_FILE"
 	NB_KEY=$(sed -n '1p' "$KEY_FILE")
 	case $NB_KEY in
 	ssh-*" "*) ;;
@@ -3179,10 +3183,20 @@ HOME_LEFT=0		# a stopped run left something
 HOME_BUSY=""		# the runs of netboot that go on (busy)
 
 home() {
-	typeset serving
+	typeset serving d=$ROOT
 	[ $# -eq 0 ] || usage
 	HOME_NOW=${NB_NOW:-$(date +%s)}
 	HOME_BUSY=$(busy)
+	# 4.1.0: a folder that this user cannot open (/usr/obj is 770) hid
+	# ROOT: "nothing yet", and init next, which then refused
+	while [ ! -e "$d" ] && [ "$d" != / ]; do
+		d=$(dirname "$d")
+	done
+	if [ ! -x "$d" ]; then
+		row "Serves" "not known: this user cannot open $d"
+		row "Next:" "doas netboot shows it"
+		return 0
+	fi
 	if [ ! -d "$SERVE" ]; then
 		row "Serves" "nothing yet"
 		[ -z "$HOME_BUSY" ] || row "Running" "$HOME_BUSY"
@@ -3444,6 +3458,18 @@ not_busy() {
 	[ -z "$b" ] || die "$b runs now: $1 when it has ended"
 }
 
+# clean_has: clean would remove something: an old version, a download
+# that nothing uses, what a stopped run left (4.1.0: a new server with
+# little room was told to clean, with nothing to clean)
+clean_has() {
+	typeset t rc=1
+	t=$(mktemp -d /tmp/netboot-status.XXXXXXXX) || return 0
+	( VT=$t; prune_list ) > /dev/null 2>&1
+	{ [ -s "$t/prune" ] || [ -s "$t/gone" ]; } && rc=0
+	rm -rf "$t"
+	return $rc
+}
+
 # home_next: the first of these that applies, on one line
 home_next() {
 	typeset n
@@ -3468,7 +3494,7 @@ or start it from here: doas netboot wake $1"
 		else
 			n="get $(os_title $1) $2: doas netboot update $1"
 		fi
-	elif [ $HOME_FULL = 1 ]; then
+	elif [ $HOME_FULL = 1 ] && clean_has; then
 		n="make room: doas netboot clean"
 	elif [ $HOME_HOSTS = 0 ]; then
 		n="set up a host: doas netboot add"
@@ -3933,7 +3959,10 @@ probe() {
 				url=tftp://$server$tport/$p
 			fi
 			want=$(sha256 -q "$dir/$where/$p")
-			got=$(curl -fsS "$url" | sha256 -q)
+			# Not through a proxy (http_proxy): it cannot reach this
+			# server's LAN address, or sends another copy (4.1.0: a host
+			# that netboot installed has the proxy in doas.conf)
+			got=$(curl -fsS --noproxy '*' "$url" | sha256 -q)
 			if [ "$got" = "$want" ]; then
 				print "ok    $url"
 			else
@@ -3974,8 +4003,12 @@ get() {
 		[ ! -f "$out.part" ] || had=$(stat -f %z "$out.part")
 		stage "download|$out.part|$total|$had|$(date +%s)"
 	fi
-	curl -fsSL --retry 3 $(rate) -C - \
-	    -o "$out.part" "$url" || die "cannot download $url"
+	# curl 23: it could not write, such as on a full file system (4.1.0:
+	# init filled /var, and said that it could not download)
+	curl -fsSL --retry 3 $(rate) -C - -o "$out.part" "$url" || {
+		[ $? != 23 ] || die "cannot write ${out##*/}: is ${out%/*} full? (df -h ${out%/*})"
+		die "cannot download $url"
+	}
 	stage sha256
 	[ "$(sha256 -q "$out.part")" = "$sum" ] || {
 		mv "$out.part" "$out.bad"
@@ -4392,11 +4425,23 @@ gb() {
 	}'
 }
 
+# free_on DIR: the bytes free on DIR's file system. A DIR that is not there
+# yet: the file system of the nearest folder above it (4.1.0: on a new
+# server init had no ROOT, so no number, and did not check the room; it
+# filled /var).
+free_on() {
+	typeset d=$1
+	while [ ! -d "$d" ] && [ "$d" != / ]; do
+		d=$(dirname "$d")
+	done
+	"$DF" -kP "$d" 2>/dev/null | awk 'NR == 2 { print $4 * 1024 }'
+}
+
 # space NEED: stop if ROOT's file system has no room for NEED bytes and 2 GB more.
 # Then list the old downloads that no version uses, and offer to remove them.
 space() {
 	typeset need=$(($1 + 2000000000)) free answer
-	free=$(df -k "$ROOT" | awk 'NR == 2 { print $4 * 1024 }')
+	free=$(free_on "$ROOT")
 	# Enough room: nothing to say (the caller showed the sizes)
 	[ "$free" -lt "$need" ] || return 0
 	say "There is not enough space on $ROOT: $(gb $1) needed (and 2 GB spare)," \
@@ -4409,7 +4454,7 @@ space() {
 		yesno "${answer:-n}" || die "nothing changed: make room on $ROOT first"
 	fi
 	prune_remove
-	free=$(df -k "$ROOT" | awk 'NR == 2 { print $4 * 1024 }')
+	free=$(free_on "$ROOT")
 	[ "$free" -ge "$need" ] ||
 	    die "still not enough space: $(gb $need) needed, $(gb $free) free"
 }
@@ -4937,7 +4982,7 @@ init() {
 	fi
 	say "  \"netboot update\" brings newer point releases later. Looking up the"
 	say "  download sizes..."
-	free=$(df -k "$ROOT" 2>/dev/null | awk 'NR == 2 { print $4 * 1024 }')
+	free=$(free_on "$ROOT")
 	say ""
 	printf '  %-18s %9s %9s\n' VERSION DOWNLOAD "ON DISK"
 	for os in $OSES; do
@@ -4977,13 +5022,16 @@ init() {
 		printf '    %-14s %s\n' "$(os_title $os)" "${v:-not served}"
 	done
 	total_text
+	# Before -n ends too: -n said nothing of the room (4.1.0)
+	[ -z "$free" ] || [ "$free" -ge $((need + 2000000000)) ] ||
+	    die "not enough space for $ROOT: $(gb $need) needed (and 2 GB spare)," \
+	    "$(gb $free) free. Choose fewer versions, or set NB_ROOT in $SITE_CONF" \
+	    "to a folder on a bigger file system. Nothing changed"
 	if [ $DRYRUN = 1 ]; then
 		say "would download and check them, make the folder that netboot serves and"
-		say "check it (it starts tftpd and httpd), and check this server"
+		say "check it (it starts tftpd, httpd and slowcgi), and check this server"
 		return 0
 	fi
-	[ -z "$free" ] || [ "$free" -ge $((need + 2000000000)) ] ||
-	    die "not enough space on $ROOT: $(gb $need) needed (and 2 GB spare), $(gb $free) free"
 	if [ $YES = 0 ]; then
 		ask_yn "Go ahead?" y || { say "nothing changed"; return 1; }
 	fi
@@ -4994,7 +5042,9 @@ init() {
 	fi
 	DL=$ROOT/dl
 	umask 022
-	mkdir -p "$DL/iso" || die "cannot make $DL"
+	# logs: httpd's logdir (examples/httpd.conf). httpd does not start
+	# without it (4.1.0: nothing made it)
+	mkdir -p "$DL/iso" "$ROOT/logs" || die "cannot make $DL and $ROOT/logs"
 	# Each version on one line (Phase 14): the signature first where it
 	# can be; the Oracle Linux DVDs last
 	for os in $FETCH_ORDER; do
@@ -5017,25 +5067,51 @@ init() {
 	make_serve "$VT/chosen"
 	rm -rf "$VT"
 	trap_exit :
-	# tftpd and httpd chroot into ROOT/serve when they start: on a new
-	# netboot they could not start without it
-	for s in tftpd httpd; do
+	init_end "$sfile"
+}
+
+# init_end SFILE: start the services, check this server, and say what is
+# left (4.1.0: apart from init, which needs root, for the tests)
+init_end() {
+	typeset s t
+	# tftpd, httpd and slowcgi chroot into ROOT/serve when they start: on
+	# a new netboot they could not start without it. slowcgi (Proxmox VE's
+	# answer script) was not started at all before 4.1.0.
+	for s in tftpd httpd slowcgi; do
 		if "$RCCTL" check "$s" > /dev/null 2>&1; then
-			"$RCCTL" restart "$s" > /dev/null && say "  restarted:  $s" ||
-			    say "  could not restart $s: rcctl restart $s"
+			"$RCCTL" restart "$s" > /dev/null && t=restarted || t=""
 		elif "$RCCTL" get "$s" status > /dev/null 2>&1; then
-			"$RCCTL" start "$s" > /dev/null && say "  started:    $s" ||
-			    say "  could not start $s: rcctl start $s"
+			"$RCCTL" start "$s" > /dev/null && t=started || t=""
+		else
+			continue
+		fi
+		# 4.1.0: httpd that stops just after it starts (no logdir) was
+		# "started"
+		if [ -n "$t" ] && "$RCCTL" check "$s" > /dev/null 2>&1; then
+			printf '  %-12s%s\n' "$t:" "$s"
+		else
+			say "  not running: $s: see /var/log/daemon, then doas rcctl start $s"
 		fi
 	done
 	served_text | sed 's/^/  /'
 	step "Check of this server"
-	( check_server ) || say "  (see the FAIL lines above)"
+	# 4.1.0: a check that failed still said "Netboot is set up", exit 0
+	if ! ( check_server ); then
+		say "  (see the FAIL lines above)"
+		say ""
+		say "Netboot serves, but the check failed. Mend what the FAIL lines name,"
+		say "then: doas netboot check"
+		return 1
+	fi
 	say ""
 	say "Netboot is set up. What is left:"
-	say "  - unbound's names of the LAN's hosts:"
-	say "      dhcptool export hosts | doas unboundtool import"
-	if [ -n "$sfile" ]; then
+	# 4.1.0: only when dhcpd.conf has hosts: with none, unboundtool import
+	# stops (exit 1)
+	if [ -n "$("$DHCPTOOL" export hosts 2>/dev/null)" ]; then
+		say "  - unbound's names of the LAN's hosts:"
+		say "      dhcptool export hosts | doas unboundtool import"
+	fi
+	if [ -n "$1" ]; then
 		say "  - install a host again: doas netboot install NAME"
 	else
 		say "  - make each host netboot: doas netboot add"

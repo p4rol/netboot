@@ -527,14 +527,24 @@ the file system of
 .Pa /var/netboot .
 Then it asks, for each version, whether to serve it.
 An answer that is not y or n is asked again.
+It stops, and changes nothing, when the file system of
+.Ev NB_ROOT ,
+or of the nearest folder above it, does not have room for the chosen
+versions and 2 GB more; with
+.Fl n
+too.
 An ISO image of that version in the folder of
 .Ev NB_ISO_IMAGES
 need not be downloaded.
 Then
 .Cm init
 does the rest: it downloads and checks the versions, makes and checks
-.Pa /var/netboot/serve ,
-starts tftpd and httpd, and checks this machine.
+.Pa /var/netboot/serve
+and
+.Pa /var/netboot/logs ,
+starts tftpd, httpd and slowcgi (those that are enabled), and checks
+this machine.
+When that check fails, it exits 1.
 Where a vendor signs a small file (Ubuntu, Oracle Linux), it checks the
 signature before the download.
 It shows one line for each version, or the reason when a check fails.
@@ -673,6 +683,9 @@ Do not ask first.
 .Pp
 Fetch each file that the boot chain of a folder names, over HTTP and TFTP,
 and compare it with the file in the folder.
+It does not use a proxy, even when
+.Ev http_proxy
+names one.
 By default,
 .Cm probe
 uses the test ports 8080 and 6969 and the rehearsal folder,

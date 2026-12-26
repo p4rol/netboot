@@ -1,5 +1,39 @@
 # Changes
 
+## 4.1.0 (2026-12-25)
+
+A test of the guide on a new OpenBSD server found these.
+
+- init checks the room before it downloads, with `-n` too. On a new
+  server the folder of NB_ROOT was not there yet, so there was no check:
+  init filled /var, then said that it could not download. Now it measures
+  the nearest folder above NB_ROOT, and stops before it changes anything.
+- A download that cannot be written, such as on a full file system, says
+  so. Before 4.1.0 it said "cannot download".
+- init makes NB_ROOT/logs, httpd's logdir. Before 4.1.0 nothing made it,
+  and httpd stopped just after it started.
+- init starts slowcgi too, when it is enabled.
+- init shows a service as started only when it runs. When its check of
+  the server fails, init says so and exits 1. Before 4.1.0 it said
+  "Netboot is set up" and exited 0.
+- init shows the step `dhcptool export hosts | doas unboundtool import`
+  only when dhcpd.conf has hosts. With none, unboundtool stops.
+- probe does not use a proxy (http_proxy). A host that netboot installed
+  has the package proxy in doas.conf, and probe of the server's own
+  address went through it.
+- A key file that the user cannot read says so, and how to mend it.
+  Before 4.1.0 it said that the file did not hold an SSH public key.
+- The home screen says "make room: doas netboot clean" only when clean has
+  something to remove.
+- The home screen of a user who cannot open the folder of NB_ROOT, or one
+  above it, says so. Before 4.1.0 it said that netboot served nothing yet,
+  and that init was next.
+- The guide's "Set up the server" has every step: dhcpd and unbound, the
+  packages, dhcptool and unboundtool from their repositories, a folder
+  with room for NB_ROOT, settings files that can be changed, the key's
+  mode, and commands that put the four example files in place with your
+  address and folder.
+
 ## 4.0.0 (2026-12-25)
 
 netboot has a repository of its own, and is free software under the ISC

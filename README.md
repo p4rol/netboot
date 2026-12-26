@@ -94,8 +94,9 @@ have a repository of their own:
 1. Run `make test`.
 2. Run `doas make install`.
 3. Set up the server as [docs/guide.md](docs/guide.md) says, in "Set up
-   the server": the settings in `/etc/netboot`, and httpd, tftpd and
-   slowcgi from the examples.
+   the server": dhcpd and unbound, a folder with room for netboot's files
+   (about 30 GB for one version of each OS), the settings in
+   `/etc/netboot`, and httpd, tftpd and slowcgi from the examples.
 4. Run `doas netboot init`.
 
 The script goes in `/usr/local/sbin`, the manual in `/usr/local/man`, and

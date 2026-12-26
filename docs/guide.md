@@ -31,7 +31,7 @@ On the server, as your own user:
 | What | Command |
 |---|---|
 | See where things stand, and what to do next | `netboot` |
-| Set up netboot on a new server | `doas netboot init` |
+| Set up netboot on a new server (first "Set up the server") | `doas netboot init` |
 | Set up a host | `doas netboot add` |
 | List the hosts | `netboot hosts` |
 | Install a host (erases its disk) | `doas netboot install NAME` |
@@ -133,30 +133,89 @@ files, for undo, until `doas netboot clean`.
 
 ## Set up the server
 
-netboot needs OpenBSD with dhcpd (the server gives the LAN its
-addresses), unbound, and these packages: curl, sequoia-sq, dhcptool and
-unboundtool. dhcpd.conf must have a subnet for the LAN.
+netboot runs on OpenBSD. It needs:
 
-1. Install netboot, from a copy of its source: `doas make install`. It
+- dhcpd, which gives the LAN its addresses and each host its boot file,
+  and unbound, which gives the hosts' names. Both are in OpenBSD.
+- The packages curl and sequoia-sq.
+- dhcptool and unboundtool. They are not packages: each has a repository
+  of its own, p4rol/dhcptool and p4rol/unboundtool. netboot add uses
+  them to change dhcpd.conf and unbound.conf.
+- Room for its files: about 30 GB for one version of each OS. init shows
+  the size of each version, and stops when there is not enough room. A
+  default OpenBSD install has a small /var (often under 1 GB), so the
+  default folder, /var/netboot, holds no version. Choose a folder on a
+  bigger file system, such as /home/netboot. Each folder above it must
+  let all users in (as /home does, but not /usr/obj): else `netboot` as
+  your user cannot show what it serves.
+
+The examples below use 192.168.10.1 for the server's address on the LAN,
+em0 for its LAN port and /home/netboot for netboot's folder. Use your own.
+
+1. Set up dhcpd. /etc/dhcpd.conf must have a subnet for the LAN, such
+   as:
+
+   ```
+   subnet 192.168.10.0 netmask 255.255.255.0 {
+       option routers 192.168.10.1;
+       option domain-name-servers 192.168.10.1;
+       range 192.168.10.100 192.168.10.199;
+   }
+   ```
+
+   Then start dhcpd on the LAN port:
+
+   ```
+   doas rcctl enable dhcpd
+   doas rcctl set dhcpd flags em0
+   doas rcctl start dhcpd
+   ```
+
+2. Start unbound: `doas rcctl enable unbound`, then
+   `doas rcctl start unbound`. For the LAN's hosts to use it,
+   /var/unbound/etc/unbound.conf must listen on the server's LAN address
+   and let the LAN in (see unbound.conf(5)).
+3. Install the packages: `doas pkg_add curl sequoia-sq`. Install dhcptool
+   and unboundtool, each from a copy of its source: `doas make install`.
+4. Install netboot, from a copy of its source: `doas make install`. It
    installs the script, its manual, its files in /usr/local/share/netboot,
    and examples in /usr/local/share/examples/netboot.
-2. Make the folder for your settings, and copy the example settings into
-   it:
+5. Make the folder for your settings, and copy the example settings into
+   it. The examples are read-only: install makes copies that you can
+   change.
 
    ```
-   doas mkdir -p /etc/netboot/keys
-   doas cp /usr/local/share/examples/netboot/netboot.conf /etc/netboot/
-   doas cp /usr/local/share/examples/netboot/inventory /etc/netboot/
+   doas install -d -m 755 /etc/netboot /etc/netboot/keys
+   cd /usr/local/share/examples/netboot
+   doas install -m 644 netboot.conf inventory /etc/netboot/
    ```
 
-3. Set the values in /etc/netboot/netboot.conf: the user and the SSH key
-   of each installed host, the LAN port, the server's address on the LAN,
-   and the folder for netboot's files. Put the public key in
-   /etc/netboot/keys.
-4. Set up httpd, tftpd, slowcgi, cron and newsyslog as the examples show:
-   httpd.conf, rc.conf.local, crontab and newsyslog.conf in
-   /usr/local/share/examples/netboot. Change 192.168.10.1 to the server's
-   address on the LAN, and /var/netboot to your NB_ROOT.
+6. Set the values in /etc/netboot/netboot.conf: the user and the SSH key
+   of each installed host (NB_USER, NB_KEY_FILE), the LAN port
+   (NB_LAN_IF), the server's address on the LAN (NB_SERVER_PRODUCTION),
+   and netboot's folder (NB_ROOT). Put the public key in /etc/netboot/keys
+   with mode 644: netboot reads it as any user.
+7. Set up httpd, tftpd, slowcgi, cron and newsyslog as the examples in
+   /usr/local/share/examples/netboot show. Four files name the server's
+   address or netboot's folder: httpd.conf, rc.conf.local, crontab and
+   newsyslog.conf. These commands put them in place with your values:
+
+   ```
+   A=192.168.10.1 R=/home/netboot
+   cd /usr/local/share/examples/netboot
+   sed "s|192.168.10.1|$A|; s|/var/netboot|$R|g" httpd.conf |
+       doas tee /etc/httpd.conf > /dev/null
+   doas httpd -n
+   doas rcctl enable tftpd httpd slowcgi
+   doas rcctl set tftpd flags -4 -i -v -l $A $R/serve/tftp
+   doas rcctl set slowcgi flags -p $R/serve/cgi -s $R/serve/www/run/slowcgi.sock
+   sed -n "/^\//s|/var/netboot|$R|p" newsyslog.conf |
+       doas tee -a /etc/newsyslog.conf > /dev/null
+   ```
+
+   Then add the two lines of the example crontab to root's crontab:
+   `doas crontab -e`. Do not start tftpd, httpd or slowcgi: they need the
+   folder that init makes, and init starts them.
 
 A new release of netboot: `doas make install` again, then
 `doas netboot refresh`. make install replaces the files in
@@ -168,7 +227,9 @@ When the server is set up, netboot has no downloads and nothing to serve.
 Then:
 
 1. Set up netboot: `doas netboot init`.
-2. Give unbound the LAN's hosts: `dhcptool export hosts | doas unboundtool import`.
+2. If dhcpd.conf has hosts already, give unbound their names:
+   `dhcptool export hosts | doas unboundtool import`. With no hosts,
+   there is nothing to import: init leaves this step out.
 3. Make each host netboot: `doas netboot add`.
 
 init checks what netboot needs: curl, sq, signify, dhcptool and
@@ -195,9 +256,15 @@ Another version, such as Ubuntu 24.04, comes later with `netboot os add`
 (see "More than one version").
 
 Then init shows your choices and the total, and asks before it starts.
-It downloads and checks each version, makes the folder that netboot serves
-and checks it, starts tftpd and httpd, and checks the server. It shows one line
-for each version:
+When the file system of NB_ROOT does not have room for your choices and
+2 GB more, init stops and changes nothing: choose fewer versions, or
+another NB_ROOT (see "Set up the server").
+
+It downloads and checks each version, makes the folder that netboot
+serves and checks it, starts tftpd, httpd and slowcgi, and checks the
+server. When that check fails, init says so and exits 1: mend what the
+FAIL lines name, then run `doas netboot check`. It shows one line for each
+version:
 
 ```
 3. Download and check (23.8 GB)
@@ -211,6 +278,7 @@ for each version:
   Making and checking the folder that netboot serves, please wait... done.
   started:    tftpd
   started:    httpd
+  started:    slowcgi
   netboot now serves: OpenBSD 8.0, 7.9; Ubuntu 26.04.1; Oracle Linux 9.9;
     Alpine 3.25.0
 ```
@@ -289,6 +357,9 @@ OpenBSD's boot loaders come from its newest version. They start the other
 version's bsd.rd, which is in tftp/openbsd/VERSION.
 
 ## Where things are
+
+The paths below are for the default NB_ROOT, /var/netboot. With another
+NB_ROOT, the paths in it change to match.
 
 | What | Where |
 |---|---|
@@ -942,3 +1013,5 @@ end of access.log.0.
 | A UEFI host waits minutes before its disk | Its network is first in the boot order. Put the disk first. |
 | "another run of netboot changes /var/netboot/serve now" | Wait for that run to end (the home screen shows it under "Running"), then run the command again. |
 | "netboot's own files are older than netboot" | `doas netboot refresh`. |
+| init stops: "not enough space for /var/netboot" | Choose fewer versions, or set NB_ROOT in /etc/netboot/netboot.conf to a folder on a bigger file system, and change the other three files to match (see "Set up the server"). |
+| init or check: "httpd does not run" | Read the end of /var/log/daemon. "failed to open log file": httpd.conf's logdir must be NB_ROOT/logs. |
